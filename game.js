@@ -12,7 +12,8 @@ let state = "ready"; // ready | playing | over
 let score = 0;
 let speed = 6;
 let frame = 0;
-let highScore = Number(localStorage.getItem("dinoHigh")) || 0;
+let highScore = 0;
+try { highScore = Number(localStorage.getItem("dinoHigh")) || 0; } catch (e) {}
 
 let obstacles = [];
 let distSinceSpawn = 0;
@@ -20,9 +21,14 @@ let nextGap = 400;
 
 let theme = "siang";
 let obstacleType = "kaktus";
-let headImg = null; // hasil foto kartun
+let headImg = null;
+let obstacleImg = null;
+let bgImg = null;
+let groundImg = null;
 
 let groundOffset = 0;
+let groundScroll = 0;
+
 const clouds = [
   { x: 100, y: 50 },
   { x: 420, y: 80 },
@@ -40,7 +46,14 @@ const THEMES = {
 };
 
 // ---------- PLAYER ----------
-const player = { x: 60, y: GROUND_Y - 60, w: 40, h: 60, vy: 0, onGround: true };
+const STAND_W = 40, STAND_H = 60;
+const DUCK_W = 54, DUCK_H = 34;
+const keys = { down: false };
+
+const player = {
+  x: 60, y: GROUND_Y - STAND_H, w: STAND_W, h: STAND_H,
+  vy: 0, onGround: true, ducking: false,
+};
 
 function resetGame() {
   score = 0;
@@ -49,9 +62,12 @@ function resetGame() {
   obstacles = [];
   distSinceSpawn = 0;
   nextGap = 400;
+  player.h = STAND_H;
+  player.w = STAND_W;
   player.y = GROUND_Y - player.h;
   player.vy = 0;
   player.onGround = true;
+  player.ducking = false;
   state = "playing";
 }
 
@@ -69,15 +85,44 @@ function jump() {
 document.addEventListener("keydown", (e) => {
   if (e.code === "Space" || e.code === "ArrowUp") {
     e.preventDefault();
-    jump();
+    if (!e.repeat) jump();
+  }
+  if (e.code === "ArrowDown") {
+    e.preventDefault();
+    keys.down = true;
   }
 });
+document.addEventListener("keyup", (e) => {
+  if (e.code === "ArrowDown") keys.down = false;
+});
+window.addEventListener("blur", () => (keys.down = false));
 canvas.addEventListener("pointerdown", jump);
+
+// tombol nunduk untuk HP
+const duckBtn = document.getElementById("duckBtn");
+duckBtn.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  keys.down = true;
+});
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+  duckBtn.addEventListener(ev, () => (keys.down = false))
+);
 
 // ---------- OBSTACLE ----------
 function spawnObstacle() {
   let w, h;
-  if (obstacleType === "kaktus") {
+
+  // burung muncul setelah skor 150, ketinggian acak
+  if (score > 150 && Math.random() < 0.3) {
+    const lift = Math.random() < 0.6 ? 34 : 80; // 34 = rendah (nunduk), 80 = tinggi (lewat di atas kepala)
+    obstacles.push({ x: W + 20, y: GROUND_Y - 24 - lift, w: 44, h: 24, type: "bird" });
+    return;
+  }
+
+  if (obstacleImg) {
+    h = 50;
+    w = Math.min(90, h * (obstacleImg.width / obstacleImg.height));
+  } else if (obstacleType === "kaktus") {
     w = 28;
     h = 40 + Math.random() * 25;
   } else if (obstacleType === "batu") {
@@ -91,8 +136,7 @@ function spawnObstacle() {
 }
 
 function hit(a, b) {
-  // hitbox dikecilkan sedikit biar terasa adil
-  const pad = 6;
+  const pad = 6; // hitbox dikecilkan sedikit biar terasa adil
   return (
     a.x + pad < b.x + b.w &&
     a.x + a.w - pad > b.x &&
@@ -104,6 +148,7 @@ function hit(a, b) {
 // ---------- UPDATE ----------
 function update() {
   groundOffset = (groundOffset + (state === "playing" ? speed : 1)) % 40;
+  groundScroll += state === "playing" ? speed : 1;
 
   clouds.forEach((c) => {
     c.x -= 0.5;
@@ -116,8 +161,15 @@ function update() {
   speed = Math.min(14, 6 + score / 200);
   score += speed * 0.03;
 
-  // fisika
-  player.vy += GRAVITY;
+  // nunduk (hanya bisa kalau di tanah)
+  const ducking = keys.down && player.onGround;
+  player.ducking = ducking;
+  player.h = ducking ? DUCK_H : STAND_H;
+  player.w = ducking ? DUCK_W : STAND_W;
+  if (player.onGround) player.y = GROUND_Y - player.h;
+
+  // fisika (tahan ↓ di udara = jatuh lebih cepat)
+  player.vy += keys.down && !player.onGround ? GRAVITY * 3 : GRAVITY;
   player.y += player.vy;
   if (player.y >= GROUND_Y - player.h) {
     player.y = GROUND_Y - player.h;
@@ -145,6 +197,7 @@ function update() {
         highScore = s;
         try { localStorage.setItem("dinoHigh", s); } catch (e) {}
       }
+      break;
     }
   }
 }
@@ -155,213 +208,40 @@ function drawBackground() {
   ctx.fillStyle = t.sky;
   ctx.fillRect(0, 0, W, H);
 
-  if (theme === "malam") {
-    ctx.fillStyle = "#ffffff";
-    stars.forEach((s) => ctx.fillRect(s.x, s.y, 2, 2));
-    ctx.fillStyle = "#f5f0c8";
-    ctx.beginPath();
-    ctx.arc(680, 60, 24, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  if (theme === "senja") {
-    ctx.fillStyle = "#ff7043";
-    ctx.beginPath();
-    ctx.arc(120, GROUND_Y, 60, Math.PI, 0);
-    ctx.fill();
-  }
-
-  // awan
-  ctx.fillStyle = t.cloud;
-  clouds.forEach((c) => {
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y, 30, 12, 0, 0, Math.PI * 2);
-    ctx.ellipse(c.x + 22, c.y - 6, 20, 10, 0, 0, Math.PI * 2);
-    ctx.ellipse(c.x - 20, c.y - 4, 18, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // tanah
-  ctx.fillStyle = t.ground;
-  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
-  ctx.fillStyle = t.line;
-  ctx.fillRect(0, GROUND_Y, W, 2);
-  for (let x = -groundOffset; x < W; x += 40) {
-    ctx.fillRect(x, GROUND_Y + 14, 12, 2);
-  }
-}
-
-function drawObstacle(o) {
-  if (obstacleType === "kaktus") {
-    ctx.fillStyle = "#2e7d32";
-    ctx.fillRect(o.x + 8, o.y, 12, o.h);
-    ctx.fillRect(o.x, o.y + 12, 8, 6);
-    ctx.fillRect(o.x, o.y + 6, 5, 12);
-    ctx.fillRect(o.x + 20, o.y + 20, 8, 6);
-    ctx.fillRect(o.x + 23, o.y + 12, 5, 14);
-  } else if (obstacleType === "batu") {
-    ctx.fillStyle = "#757575";
-    ctx.beginPath();
-    ctx.moveTo(o.x, o.y + o.h);
-    ctx.lineTo(o.x + 8, o.y + 6);
-    ctx.lineTo(o.x + 24, o.y);
-    ctx.lineTo(o.x + o.w, o.y + o.h);
-    ctx.closePath();
-    ctx.fill();
+  if (bgImg) {
+    // gambar dipotong dari tengah supaya memenuhi area langit
+    const scale = Math.max(W / bgImg.width, GROUND_Y / bgImg.height);
+    const sw = W / scale;
+    const sh = GROUND_Y / scale;
+    ctx.drawImage(bgImg, (bgImg.width - sw) / 2, (bgImg.height - sh) / 2, sw, sh, 0, 0, W, GROUND_Y);
   } else {
-    ctx.fillStyle = "#a1662f";
-    ctx.fillRect(o.x, o.y, o.w, o.h);
-    ctx.strokeStyle = "#5d3a1a";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(o.x + 1.5, o.y + 1.5, o.w - 3, o.h - 3);
-    ctx.beginPath();
-    ctx.moveTo(o.x, o.y);
-    ctx.lineTo(o.x + o.w, o.y + o.h);
-    ctx.stroke();
-  }
-}
-
-function drawPlayer() {
-  const { x, y } = player;
-  const headSize = 44;
-  const cx = x + player.w / 2;
-  const cy = y + headSize / 2;
-
-  // badan
-  ctx.fillStyle = "#4caf50";
-  ctx.fillRect(x + 10, y + 42, 20, 12);
-
-  // kaki (animasi lari)
-  const step = player.onGround && Math.floor(frame / 6) % 2 === 0;
-  ctx.fillStyle = "#37474f";
-  ctx.fillRect(x + 10, y + 54, 8, step ? 6 : 3);
-  ctx.fillRect(x + 22, y + 54, 8, step ? 3 : 6);
-
-  // kepala
-  if (headImg) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, headSize / 2, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(headImg, cx - headSize / 2, cy - headSize / 2, headSize, headSize);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = "#ffcc80";
-    ctx.beginPath();
-    ctx.arc(cx, cy, headSize / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#222";
-    ctx.fillRect(cx - 8, cy - 4, 4, 5);
-    ctx.fillRect(cx + 5, cy - 4, 4, 5);
-  }
-  ctx.strokeStyle = "#222";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, headSize / 2, 0, Math.PI * 2);
-  ctx.stroke();
-}
-
-function drawHUD() {
-  const t = THEMES[theme];
-  ctx.fillStyle = t.text;
-  ctx.font = "bold 18px monospace";
-  ctx.textAlign = "right";
-  const pad = (n) => String(n).padStart(5, "0");
-  ctx.fillText(`HI ${pad(highScore)}   ${pad(Math.floor(score))}`, W - 16, 28);
-
-  ctx.textAlign = "center";
-  if (state === "ready") {
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillText("Tekan SPASI atau tap untuk mulai", W / 2, 130);
-  }
-  if (state === "over") {
-    ctx.font = "bold 36px sans-serif";
-    ctx.fillText("GAME OVER", W / 2, 120);
-    ctx.font = "18px sans-serif";
-    ctx.fillText("Tekan SPASI atau tap untuk main lagi", W / 2, 150);
-  }
-}
-
-function draw() {
-  drawBackground();
-  obstacles.forEach(drawObstacle);
-  drawPlayer();
-  drawHUD();
-}
-
-function loop() {
-  update();
-  draw();
-  requestAnimationFrame(loop);
-}
-loop();
-
-// ---------- FOTO -> KARTUN ----------
-function cartoonify(img) {
-  const S = 96;
-  const c = document.createElement("canvas");
-  c.width = c.height = S;
-  const g = c.getContext("2d");
-
-  // crop persegi dari tengah foto
-  const m = Math.min(img.width, img.height);
-  g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
-
-  const data = g.getImageData(0, 0, S, S);
-  const px = data.data;
-
-  // hitung kecerahan tiap pixel
-  const gray = new Float32Array(S * S);
-  for (let i = 0; i < S * S; i++) {
-    gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
-  }
-
-  const EDGE = 22; // makin kecil = garis tepi makin banyak
-  const STEP = 48; // makin besar = warna makin sedikit (lebih "kartun")
-
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const i = y * S + x;
-      const right = x < S - 1 ? gray[i + 1] : gray[i];
-      const down = y < S - 1 ? gray[i + S] : gray[i];
-      const edge = Math.abs(gray[i] - right) + Math.abs(gray[i] - down);
-      const p = i * 4;
-
-      if (edge > EDGE) {
-        px[p] = px[p + 1] = px[p + 2] = 20; // garis hitam
-      } else {
-        const avg = (px[p] + px[p + 1] + px[p + 2]) / 3;
-        for (let k = 0; k < 3; k++) {
-          let v = avg + (px[p + k] - avg) * 1.4; // saturasi naik
-          v = Math.round(v / STEP) * STEP; // posterize
-          px[p + k] = Math.max(0, Math.min(255, v));
-        }
-      }
+    if (theme === "malam") {
+      ctx.fillStyle = "#ffffff";
+      stars.forEach((s) => ctx.fillRect(s.x, s.y, 2, 2));
+      ctx.fillStyle = "#f5f0c8";
+      ctx.beginPath();
+      ctx.arc(680, 60, 24, 0, Math.PI * 2);
+      ctx.fill();
     }
+    if (theme === "senja") {
+      ctx.fillStyle = "#ff7043";
+      ctx.beginPath();
+      ctx.arc(120, GROUND_Y, 60, Math.PI, 0);
+      ctx.fill();
+    }
+    ctx.fillStyle = t.cloud;
+    clouds.forEach((c) => {
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, 30, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x + 22, c.y - 6, 20, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x - 20, c.y - 4, 18, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
   }
-  g.putImageData(data, 0, 0);
-  return c;
-}
 
-document.getElementById("photoInput").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const img = new Image();
-  img.onload = () => {
-    headImg = cartoonify(img);
-    URL.revokeObjectURL(img.src);
-  };
-  img.src = URL.createObjectURL(file);
-  e.target.blur();
-});
-
-// ---------- MENU ----------
-document.getElementById("themeSelect").addEventListener("change", (e) => {
-  theme = e.target.value;
-  e.target.blur();
-});
-document.getElementById("obstacleSelect").addEventListener("change", (e) => {
-  obstacleType = e.target.value;
-  obstacles = [];
-  e.target.blur();
-});
+  // tanah / rumput
+  if (groundImg) {
+    const gh = H - GROUND_Y;
+    const tw = Math.max(20, Math.round((groundImg.width * gh) / groundImg.height));
+    const off = groundScroll % tw;
+    for (let x = -off; x
