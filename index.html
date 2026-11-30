@@ -8,6 +8,27 @@
 </head>
 <body>
   <h1>Lari & Lompat</h1>
+
+  <div class="controls">
+    <label>Foto karakter:
+      <input type="file" id="photoInput" accept="image/*" />
+    </label>
+    <label>Background:
+      <select id="themeSelect">
+        <option value="siang">Siang</option>
+        <option value="senja">Senja</option>
+        <option value="malam">Malam</option>
+      </select>
+    </label>
+    <label>Obstacle:
+      <select id="obstacleSelect">
+        <option value="kaktus">Kaktus</option>
+        <option value="batu">Batu</option>
+        <option value="kotak">Kotak</option>
+      </select>
+    </label>
+  </div>
+
   <canvas id="game" width="800" height="300"></canvas>
   <p>Tekan <b>Spasi</b> / <b>↑</b> atau tap layar untuk lompat</p>
   <script src="game.js"></script>
