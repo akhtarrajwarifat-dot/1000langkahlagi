@@ -8,5 +8,15 @@ body {
 canvas {
   max-width: 100%;
   border: 2px solid #535353;
-  background: #f7f7f7;
+  touch-action: manipulation;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.controls label {
+  font-size: 14px;
 }
