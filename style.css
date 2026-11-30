@@ -1,0 +1,12 @@
+body {
+  font-family: sans-serif;
+  text-align: center;
+  background: #fafafa;
+  margin: 0;
+  padding: 20px;
+}
+canvas {
+  max-width: 100%;
+  border: 2px solid #535353;
+  background: #f7f7f7;
+}
