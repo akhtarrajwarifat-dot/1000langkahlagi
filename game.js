@@ -42,7 +42,7 @@ const NAMES = [
 const IMG = {};
 NAMES.forEach((n) => {
   const img = new Image();
-  img.src = `assets/${n}.png`;
+  img.src = `assets/${n}.png.png`;
   IMG[n] = img;
 });
 const ok = (img) => img && img.complete && img.naturalWidth > 0;
