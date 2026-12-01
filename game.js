@@ -9,24 +9,23 @@ const ROAD_Y = H - 62;   // bagian atas jalan (batas langit)
 const GROUND_Y = H - 24; // posisi kaki karakter & dasar obstacle
 const GRAVITY = 0.7;
 const JUMP_POWER = -13;
-const PCX = 83;       // posisi tengah karakter (sumbu X)
-const DEBUG = false;  // true = tampilkan kotak hitbox
+const PCX = 83;          // posisi tengah karakter (sumbu X)
+const DEBUG = false;     // true = tampilkan kotak hitbox
 
-// Efek karakter "memantul" saat lari, karena cuma ada 1 gambar lari
-const RUN_BOB = 3;    // tinggi pantulan dalam pixel (0 = mati)
+const RUN_BOB = 3;       // pantulan saat lari (0 = mati)
 
 // Background & gedung
-const BG_SPEED = 0.1;       // kecepatan background (0.1 = lambat)
-const BG_MIRROR = true;     // true = tile dibalik selang-seling supaya sambungan mulus
+const BG_SPEED = 0.1;       // kecepatan background
+const BG_MIRROR = true;     // balik selang-seling supaya sambungan mulus
 const BUILDING_H = 190;     // tinggi gedung
-const BUILDING_GAP = 1200;   // jarak antar gedung
-const BUILDING_SPEED = 0.3; // kecepatan gedung (lebih cepat dari background)
+const BUILDING_GAP = 1200;  // jarak antar gedung (makin besar = makin jarang)
+const BUILDING_SPEED = 0.3; // kecepatan gedung
 
-// Ukuran karakter: sprite = tinggi gambar, w/h = hitbox (area tabrakan)
+// Ukuran karakter: sprite = tinggi gambar, w/h = hitbox
 const STAND = { w: 26, h: 70, sprite: 84 };
 const DUCK = { w: 40, h: 44, sprite: 52 };
 
-// 3 obstacle tanah: h = tinggi gambar, hit = ukuran hitbox
+// Obstacle tanah: h = tinggi gambar, hit = ukuran hitbox
 const GROUND_OBS = [
   { key: "obstacle1", h: 50, hit: { w: 40, h: 44 } },
   { key: "obstacle2", h: 56, hit: { w: 60, h: 48 } },
@@ -34,10 +33,17 @@ const GROUND_OBS = [
 ];
 
 // Obstacle terbang
-const FLY = { h: 40, hit: { w: 44, h: 22 } }; // h = tinggi gambar
-const FLY_LIFTS = [48, 100]; // 48 = rendah (harus merunduk), 100 = tinggi (lewat di bawahnya)
-const FLY_START_SCORE = 150; // mulai muncul setelah skor ini
-const FLY_CHANCE = 0.3;      // 0.3 = 30% obstacle adalah yang terbang
+const FLY = { h: 40, hit: { w: 44, h: 22 } };
+const FLY_LIFTS = [48, 100]; // 48 = rendah (merunduk), 100 = tinggi
+const FLY_START_SCORE = 150;
+const FLY_CHANCE = 0.3;
+
+// Daftar gedung yang bergantian
+const BUILDINGS = [
+  { key: "building", h: BUILDING_H },
+  { key: "building2", h: BUILDING_H },
+  { key: "building3", h: BUILDING_H },
+];
 
 // ---------- ASSET ----------
 const NAMES = [
@@ -67,8 +73,6 @@ NAMES.forEach((n) => (IMG[n] = loadImg(n)));
 const ok = (img) => img && img.complete && img.naturalWidth > 0;
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-// gambar sprite: tengah di cx, dasar di "bottom", tinggi h (lebar mengikuti rasio asli)
-// fb = kotak pengganti kalau file gambarnya belum ada
 function sprite(name, cx, bottom, h, fb) {
   const img = IMG[name];
   if (ok(img)) {
@@ -83,7 +87,6 @@ function sprite(name, cx, bottom, h, fb) {
   return false;
 }
 
-// gambar berulang ke samping tanpa putus (endless). mirror = balik selang-seling
 function tileRow(name, y, h, scroll, mirror) {
   const img = IMG[name];
   if (!ok(img)) return false;
@@ -110,13 +113,16 @@ let state = "ready"; // ready | playing | over
 let score = 0;
 let speed = 6;
 let frame = 0;
-let far = 0; // jarak tempuh, dipakai untuk efek parallax
+let far = 0;
 let highScore = 0;
 try { highScore = Number(localStorage.getItem("dinoHigh")) || 0; } catch (e) {}
 
 let obstacles = [];
 let distSinceSpawn = 0;
 let nextGap = 400;
+
+let bldgs = [];
+let lastBuildingKey = null;
 
 const keys = { down: false };
 const player = {
@@ -179,7 +185,6 @@ duckBtn.addEventListener("pointerdown", (e) => {
 
 // ---------- OBSTACLE ----------
 function spawnObstacle() {
-  // obstacle terbang
   if (score > FLY_START_SCORE && Math.random() < FLY_CHANCE) {
     const lift = pick(FLY_LIFTS);
     obstacles.push({
@@ -191,13 +196,12 @@ function spawnObstacle() {
     });
     return;
   }
-  // obstacle tanah
   const d = pick(GROUND_OBS);
   obstacles.push({ x: W + 20, y: GROUND_Y - d.hit.h, w: d.hit.w, h: d.hit.h, def: d });
 }
 
 function hit(a, b) {
-  const pad = 4; // hitbox dikecilkan sedikit biar terasa adil
+  const pad = 4;
   return (
     a.x + pad < b.x + b.w &&
     a.x + a.w - pad > b.x &&
@@ -206,11 +210,44 @@ function hit(a, b) {
   );
 }
 
+// ---------- GEDUNG ----------
+function updateBuildings(delta) {
+  bldgs.forEach((b) => (b.x -= delta * BUILDING_SPEED));
+  bldgs = bldgs.filter((b) => b.x + b.w > -10);
+
+  const avail = BUILDINGS.filter((d) => ok(IMG[d.key]));
+  if (avail.length === 0) return;
+
+  const last = bldgs[bldgs.length - 1];
+  const nextX = last ? last.x + last.w + last.gap : W * 0.5;
+  if (nextX > W + 50) return;
+
+  let choices = avail.filter((d) => d.key !== lastBuildingKey);
+  if (choices.length === 0) choices = avail;
+  const def = pick(choices);
+  lastBuildingKey = def.key;
+
+  const img = IMG[def.key];
+  bldgs.push({
+    key: def.key,
+    h: def.h,
+    w: Math.round((def.h * img.naturalWidth) / img.naturalHeight),
+    x: nextX,
+    gap: BUILDING_GAP * (0.8 + Math.random() * 0.6),
+  });
+}
+
+function drawBuildings() {
+  bldgs.forEach((b) => {
+    ctx.drawImage(IMG[b.key], Math.round(b.x), ROAD_Y + 4 - b.h, b.w, b.h);
+  });
+}
+
 // ---------- UPDATE ----------
 function update() {
-  // background tetap bergerak pelan saat menunggu, cepat saat main
-  far += state === "playing" ? speed : 0.5;
-  updateBuildings(state === "playing" ? speed : 0.5);
+  const delta = state === "playing" ? speed : 0.5;
+  far += delta;
+  updateBuildings(delta);
 
   if (state !== "playing") return;
 
@@ -218,7 +255,6 @@ function update() {
   speed = Math.min(14, 6 + score / 200);
   score += speed * 0.03;
 
-  // merunduk (hanya di tanah)
   player.ducking = keys.down && player.onGround;
   const box = player.ducking ? DUCK : STAND;
   player.w = box.w;
@@ -226,7 +262,6 @@ function update() {
   player.x = PCX - player.w / 2;
   if (player.onGround) player.y = GROUND_Y - player.h;
 
-  // fisika (tahan ↓ di udara = jatuh lebih cepat)
   player.vy += keys.down && !player.onGround ? GRAVITY * 3 : GRAVITY;
   player.y += player.vy;
   if (player.y >= GROUND_Y - player.h) {
@@ -235,7 +270,6 @@ function update() {
     player.onGround = true;
   }
 
-  // munculkan obstacle
   distSinceSpawn += speed;
   if (distSinceSpawn >= nextGap) {
     spawnObstacle();
@@ -243,7 +277,6 @@ function update() {
     nextGap = 350 + Math.random() * 350 + speed * 20;
   }
 
-  // gerak + tabrakan
   obstacles.forEach((o) => (o.x -= speed));
   obstacles = obstacles.filter((o) => o.x + o.w > -10);
 
@@ -262,64 +295,14 @@ function update() {
 }
 
 // ---------- GAMBAR ----------
-function drawBuildings() {
- // daftar gedung yang bergantian. h = tinggi gambar (boleh beda tiap gedung)
-const BUILDINGS = [
-  { key: "building", h: BUILDING_H },
-  { key: "building2", h: BUILDING_H },
-  { key: "building3", h: BUILDING_H },
-];
-let bldgs = [];
-let lastBuildingKey = null;
-
-function updateBuildings(delta) {
-  // geser semua gedung
-  bldgs.forEach((b) => (b.x -= delta * BUILDING_SPEED));
-  bldgs = bldgs.filter((b) => b.x + b.w > -10);
-
-  // hanya pakai gedung yang gambarnya sudah ter-load
-  const avail = BUILDINGS.filter((d) => ok(IMG[d.key]));
-  if (avail.length === 0) return;
-
-  // posisi gedung berikutnya
-  const last = bldgs[bldgs.length - 1];
-  const nextX = last ? last.x + last.w + last.gap : W * 0.5;
-  if (nextX > W + 50) return;
-
-  // pilih gedung acak, bukan yang sama dengan sebelumnya
-  let choices = avail.filter((d) => d.key !== lastBuildingKey);
-  if (choices.length === 0) choices = avail;
-  const def = pick(choices);
-  lastBuildingKey = def.key;
-
-  const img = IMG[def.key];
-  bldgs.push({
-    key: def.key,
-    h: def.h,
-    w: Math.round((def.h * img.naturalWidth) / img.naturalHeight),
-    x: nextX,
-    gap: BUILDING_GAP * (0.8 + Math.random() * 0.6), // jarak sedikit acak
-  });
-}
-
-function drawBuildings() {
-  bldgs.forEach((b) => {
-    ctx.drawImage(IMG[b.key], Math.round(b.x), ROAD_Y + 4 - b.h, b.w, b.h);
-  });
-}
-
 function drawBackground() {
-  // langit (warna cadangan kalau background.png belum ada)
   ctx.fillStyle = "#a8dcf5";
   ctx.fillRect(0, 0, W, ROAD_Y + 10);
 
-  // background: bergerak pelan, berulang tanpa putus
   tileRow("background", 0, ROAD_Y + 10, far * BG_SPEED, BG_MIRROR);
 
-  // gedung Siti Walidah: bergerak lebih cepat dari background
   drawBuildings();
 
-  // jalan: paling cepat, sama dengan kecepatan obstacle
   if (!tileRow("road", ROAD_Y, H - ROAD_Y, far, false)) {
     ctx.fillStyle = "#555";
     ctx.fillRect(0, ROAD_Y, W, H - ROAD_Y);
@@ -330,10 +313,9 @@ function drawBackground() {
 
 function drawObstacle(o) {
   if (o.fly) {
-    // kepakan sayap: ganti fly1 <-> fly2 (kalau fly2 tidak ada, pakai fly1)
     let name = Math.floor(frame / 8) % 2 === 0 ? "fly1" : "fly2";
     if (!ok(IMG[name])) name = "fly1";
-    const midY = o.y + o.h / 2; // gambar di tengah hitbox
+    const midY = o.y + o.h / 2;
     sprite(name, o.x + o.w / 2, midY + FLY.h / 2, FLY.h, { w: o.w, color: "#6d4c41" });
     return;
   }
@@ -349,9 +331,8 @@ function drawPlayer() {
     return;
   }
 
-  // gambar lari (dipakai juga saat lompat, menunggu, dan game over)
   if (state === "playing" && player.onGround && RUN_BOB > 0) {
-    bottom -= Math.abs(Math.sin(frame * 0.35)) * RUN_BOB; // efek memantul
+    bottom -= Math.abs(Math.sin(frame * 0.35)) * RUN_BOB;
   }
   sprite("run", PCX, bottom, STAND.sprite, { w: player.w, color: "#4caf50" });
 }
@@ -390,13 +371,6 @@ function draw() {
   }
 }
 
-function loop() {
-  update();
-  draw();
-  requestAnimationFrame(loop);
-}
-loop();
-
 // ---------- FULLSCREEN ----------
 const wrap = document.getElementById("wrap");
 const fsBtn = document.getElementById("fsBtn");
@@ -407,7 +381,7 @@ function toggleFullscreen() {
   } else if (wrap.requestFullscreen) {
     wrap.requestFullscreen();
   } else if (wrap.webkitRequestFullscreen) {
-    wrap.webkitRequestFullscreen(); // Safari lama
+    wrap.webkitRequestFullscreen();
   } else {
     alert("Browser ini tidak mendukung fullscreen. Coba pakai Chrome.");
   }
@@ -417,7 +391,18 @@ fsBtn.addEventListener("click", () => {
   toggleFullscreen();
   fsBtn.blur();
 });
-
 document.addEventListener("keydown", (e) => {
   if (e.code === "KeyF" && !e.repeat) toggleFullscreen();
 });
+
+// ---------- LOOP (selalu di paling bawah) ----------
+function loop() {
+  try {
+    update();
+    draw();
+  } catch (err) {
+    console.error(err);
+  }
+  requestAnimationFrame(loop);
+}
+loop();
