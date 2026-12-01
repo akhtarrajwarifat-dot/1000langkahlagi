@@ -19,7 +19,7 @@ const RUN_BOB = 3;    // tinggi pantulan dalam pixel (0 = mati)
 const BG_SPEED = 0.1;       // kecepatan background (0.1 = lambat)
 const BG_MIRROR = true;     // true = tile dibalik selang-seling supaya sambungan mulus
 const BUILDING_H = 150;     // tinggi gedung
-const BUILDING_GAP = 260;   // jarak antar gedung
+const BUILDING_GAP = 1200;   // jarak antar gedung
 const BUILDING_SPEED = 0.3; // kecepatan gedung (lebih cepat dari background)
 
 // Ukuran karakter: sprite = tinggi gambar, w/h = hitbox (area tabrakan)
