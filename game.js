@@ -5,8 +5,8 @@ const W = canvas.width;
 const H = canvas.height;
 
 // ---------- PENGATURAN ----------
-const ROAD_Y = 258;   // bagian atas jalan (batas langit)
-const GROUND_Y = 296; // posisi kaki karakter & dasar obstacle
+const ROAD_Y = H - 62;   // bagian atas jalan (batas langit)
+const GROUND_Y = H - 24; // posisi kaki karakter & dasar obstacle
 const GRAVITY = 0.7;
 const JUMP_POWER = -13;
 const PCX = 83;       // posisi tengah karakter (sumbu X)
@@ -18,7 +18,7 @@ const RUN_BOB = 3;    // tinggi pantulan dalam pixel (0 = mati)
 // Background & gedung
 const BG_SPEED = 0.1;       // kecepatan background (0.1 = lambat)
 const BG_MIRROR = true;     // true = tile dibalik selang-seling supaya sambungan mulus
-const BUILDING_H = 150;     // tinggi gedung
+const BUILDING_H = 190;     // tinggi gedung
 const BUILDING_GAP = 1200;   // jarak antar gedung
 const BUILDING_SPEED = 0.3; // kecepatan gedung (lebih cepat dari background)
 
@@ -359,3 +359,28 @@ function loop() {
   requestAnimationFrame(loop);
 }
 loop();
+
+// ---------- FULLSCREEN ----------
+const wrap = document.getElementById("wrap");
+const fsBtn = document.getElementById("fsBtn");
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+  } else if (wrap.requestFullscreen) {
+    wrap.requestFullscreen();
+  } else if (wrap.webkitRequestFullscreen) {
+    wrap.webkitRequestFullscreen(); // Safari lama
+  } else {
+    alert("Browser ini tidak mendukung fullscreen. Coba pakai Chrome.");
+  }
+}
+
+fsBtn.addEventListener("click", () => {
+  toggleFullscreen();
+  fsBtn.blur();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.code === "KeyF" && !e.repeat) toggleFullscreen();
+});
