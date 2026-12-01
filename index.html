@@ -8,41 +8,10 @@
 </head>
 <body>
   <h1>Lari & Lompat</h1>
-
-  <div class="controls">
-    <label>Foto karakter:
-      <input type="file" id="photoInput" accept="image/*" />
-    </label>
-    <label>Gambar obstacle:
-      <input type="file" id="obstacleInput" accept="image/*" />
-    </label>
-    <label>Gambar background:
-      <input type="file" id="bgInput" accept="image/*" />
-    </label>
-    <label>Gambar rumput/tanah:
-      <input type="file" id="groundInput" accept="image/*" />
-    </label>
-    <label>Tema:
-      <select id="themeSelect">
-        <option value="siang">Siang</option>
-        <option value="senja">Senja</option>
-        <option value="malam">Malam</option>
-      </select>
-    </label>
-    <label>Obstacle bawaan:
-      <select id="obstacleSelect">
-        <option value="kaktus">Kaktus</option>
-        <option value="batu">Batu</option>
-        <option value="kotak">Kotak</option>
-      </select>
-    </label>
-  </div>
-
-  <canvas id="game" width="800" height="300"></canvas>
+  <canvas id="game" width="800" height="320"></canvas>
   <br />
   <button id="duckBtn">⬇ Nunduk (tahan)</button>
   <p>Tekan <b>Spasi</b> / <b>↑</b> untuk lompat, tahan <b>↓</b> untuk nunduk</p>
-
   <script src="game.js"></script>
 </body>
 </html>
