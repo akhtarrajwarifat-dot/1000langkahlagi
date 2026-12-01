@@ -26,25 +26,43 @@ const BUILDING_SPEED = 0.3; // kecepatan gedung (lebih cepat dari background)
 const STAND = { w: 26, h: 70, sprite: 84 };
 const DUCK = { w: 40, h: 44, sprite: 52 };
 
-// 3 obstacle: h = tinggi gambar, hit = ukuran hitbox
+// 3 obstacle tanah: h = tinggi gambar, hit = ukuran hitbox
 const GROUND_OBS = [
   { key: "obstacle1", h: 50, hit: { w: 40, h: 44 } },
   { key: "obstacle2", h: 56, hit: { w: 60, h: 48 } },
   { key: "obstacle3", h: 46, hit: { w: 30, h: 40 } },
 ];
 
+// Obstacle terbang
+const FLY = { h: 40, hit: { w: 44, h: 22 } }; // h = tinggi gambar
+const FLY_LIFTS = [48, 100]; // 48 = rendah (harus merunduk), 100 = tinggi (lewat di bawahnya)
+const FLY_START_SCORE = 150; // mulai muncul setelah skor ini
+const FLY_CHANCE = 0.3;      // 0.3 = 30% obstacle adalah yang terbang
+
 // ---------- ASSET ----------
 const NAMES = [
   "run", "duck",
   "obstacle1", "obstacle2", "obstacle3",
+  "fly1", "fly2",
   "road", "background", "building",
 ];
 const IMG = {};
-NAMES.forEach((n) => {
+
+// coba "nama.png" dulu, kalau gagal coba "nama.png.png"
+function loadImg(n) {
   const img = new Image();
-  img.src = `assets/${n}.png.png`;
-  IMG[n] = img;
-});
+  let retried = false;
+  img.onerror = () => {
+    if (!retried) {
+      retried = true;
+      img.src = `assets/${n}.png.png`;
+    }
+  };
+  img.src = `assets/${n}.png`;
+  return img;
+}
+NAMES.forEach((n) => (IMG[n] = loadImg(n)));
+
 const ok = (img) => img && img.complete && img.naturalWidth > 0;
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -160,6 +178,19 @@ duckBtn.addEventListener("pointerdown", (e) => {
 
 // ---------- OBSTACLE ----------
 function spawnObstacle() {
+  // obstacle terbang
+  if (score > FLY_START_SCORE && Math.random() < FLY_CHANCE) {
+    const lift = pick(FLY_LIFTS);
+    obstacles.push({
+      x: W + 20,
+      y: GROUND_Y - lift - FLY.hit.h,
+      w: FLY.hit.w,
+      h: FLY.hit.h,
+      fly: true,
+    });
+    return;
+  }
+  // obstacle tanah
   const d = pick(GROUND_OBS);
   obstacles.push({ x: W + 20, y: GROUND_Y - d.hit.h, w: d.hit.w, h: d.hit.h, def: d });
 }
@@ -261,6 +292,14 @@ function drawBackground() {
 }
 
 function drawObstacle(o) {
+  if (o.fly) {
+    // kepakan sayap: ganti fly1 <-> fly2 (kalau fly2 tidak ada, pakai fly1)
+    let name = Math.floor(frame / 8) % 2 === 0 ? "fly1" : "fly2";
+    if (!ok(IMG[name])) name = "fly1";
+    const midY = o.y + o.h / 2; // gambar di tengah hitbox
+    sprite(name, o.x + o.w / 2, midY + FLY.h / 2, FLY.h, { w: o.w, color: "#6d4c41" });
+    return;
+  }
   const d = o.def;
   sprite(d.key, o.x + o.w / 2, GROUND_Y, d.h, { w: o.w, color: "#a1662f" });
 }
@@ -269,7 +308,6 @@ function drawPlayer() {
   let bottom = player.y + player.h;
 
   if (player.ducking && state === "playing") {
-    // gambar merunduk
     sprite("duck", PCX, bottom, DUCK.sprite, { w: player.w, color: "#4caf50" });
     return;
   }
