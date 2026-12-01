@@ -6,26 +6,21 @@ body {
   padding: 20px;
 }
 
+#wrap {
+  display: inline-block;
+  max-width: 100%;
+}
+
 canvas {
+  display: block;
   max-width: 100%;
   border: 2px solid #535353;
   touch-action: manipulation;
-   image-rendering: pixelated;
+  image-rendering: pixelated;
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-.controls label {
-  font-size: 14px;
-}
-
-#duckBtn {
+#duckBtn,
+#fsBtn {
   margin-top: 10px;
   padding: 12px 28px;
   font-size: 16px;
@@ -37,6 +32,35 @@ canvas {
   touch-action: manipulation;
 }
 
-#duckBtn:active {
+#duckBtn:active,
+#fsBtn:active {
   background: #ddd;
+}
+
+/* ---------- MODE FULLSCREEN ---------- */
+#wrap:fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+  background: #000;
+  position: relative;
+}
+
+#wrap:fullscreen canvas {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain; /* menjaga rasio 16:9, sisanya hitam */
+  border: none;
+}
+
+/* tombol nunduk melayang di pojok (untuk HP/tablet) */
+#wrap:fullscreen #duckBtn {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  margin: 0;
+  opacity: 0.6;
 }
