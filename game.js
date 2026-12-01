@@ -44,7 +44,8 @@ const NAMES = [
   "run", "duck",
   "obstacle1", "obstacle2", "obstacle3",
   "fly1", "fly2",
-  "road", "background", "building",
+  "road", "background",
+  "building", "building2", "building3",
 ];
 const IMG = {};
 
@@ -209,6 +210,7 @@ function hit(a, b) {
 function update() {
   // background tetap bergerak pelan saat menunggu, cepat saat main
   far += state === "playing" ? speed : 0.5;
+  updateBuildings(state === "playing" ? speed : 0.5);
 
   if (state !== "playing") return;
 
@@ -261,14 +263,49 @@ function update() {
 
 // ---------- GAMBAR ----------
 function drawBuildings() {
-  const img = IMG.building;
-  if (!ok(img)) return;
-  const bw = Math.round((BUILDING_H * img.naturalWidth) / img.naturalHeight);
-  const period = bw + BUILDING_GAP;
-  const off = (far * BUILDING_SPEED) % period;
-  for (let x = -off; x < W; x += period) {
-    ctx.drawImage(img, Math.round(x), ROAD_Y + 4 - BUILDING_H, bw, BUILDING_H);
-  }
+ // daftar gedung yang bergantian. h = tinggi gambar (boleh beda tiap gedung)
+const BUILDINGS = [
+  { key: "building", h: BUILDING_H },
+  { key: "building2", h: BUILDING_H },
+  { key: "building3", h: BUILDING_H },
+];
+let bldgs = [];
+let lastBuildingKey = null;
+
+function updateBuildings(delta) {
+  // geser semua gedung
+  bldgs.forEach((b) => (b.x -= delta * BUILDING_SPEED));
+  bldgs = bldgs.filter((b) => b.x + b.w > -10);
+
+  // hanya pakai gedung yang gambarnya sudah ter-load
+  const avail = BUILDINGS.filter((d) => ok(IMG[d.key]));
+  if (avail.length === 0) return;
+
+  // posisi gedung berikutnya
+  const last = bldgs[bldgs.length - 1];
+  const nextX = last ? last.x + last.w + last.gap : W * 0.5;
+  if (nextX > W + 50) return;
+
+  // pilih gedung acak, bukan yang sama dengan sebelumnya
+  let choices = avail.filter((d) => d.key !== lastBuildingKey);
+  if (choices.length === 0) choices = avail;
+  const def = pick(choices);
+  lastBuildingKey = def.key;
+
+  const img = IMG[def.key];
+  bldgs.push({
+    key: def.key,
+    h: def.h,
+    w: Math.round((def.h * img.naturalWidth) / img.naturalHeight),
+    x: nextX,
+    gap: BUILDING_GAP * (0.8 + Math.random() * 0.6), // jarak sedikit acak
+  });
+}
+
+function drawBuildings() {
+  bldgs.forEach((b) => {
+    ctx.drawImage(IMG[b.key], Math.round(b.x), ROAD_Y + 4 - b.h, b.w, b.h);
+  });
 }
 
 function drawBackground() {
