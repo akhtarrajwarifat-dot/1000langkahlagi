@@ -1,17 +1,97 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false; // pixel art tetap tajam
 const W = canvas.width;
 const H = canvas.height;
 
-const GROUND_Y = 260;
+// ---------- PENGATURAN ----------
+const ROAD_Y = 258;   // bagian atas jalan (batas langit)
+const GROUND_Y = 296; // posisi kaki karakter & dasar obstacle
 const GRAVITY = 0.7;
 const JUMP_POWER = -13;
+const PCX = 83;       // posisi tengah karakter (sumbu X)
+const DEBUG = false;  // true = tampilkan kotak hitbox
+
+// Efek karakter "memantul" saat lari, karena cuma ada 1 gambar lari
+const RUN_BOB = 3;    // tinggi pantulan dalam pixel (0 = mati)
+
+// Background & gedung
+const BG_SPEED = 0.1;       // kecepatan background (0.1 = lambat)
+const BG_MIRROR = true;     // true = tile dibalik selang-seling supaya sambungan mulus
+const BUILDING_H = 150;     // tinggi gedung
+const BUILDING_GAP = 260;   // jarak antar gedung
+const BUILDING_SPEED = 0.3; // kecepatan gedung (lebih cepat dari background)
+
+// Ukuran karakter: sprite = tinggi gambar, w/h = hitbox (area tabrakan)
+const STAND = { w: 26, h: 70, sprite: 84 };
+const DUCK = { w: 40, h: 44, sprite: 52 };
+
+// 3 obstacle: h = tinggi gambar, hit = ukuran hitbox
+const GROUND_OBS = [
+  { key: "obstacle1", h: 50, hit: { w: 40, h: 44 } },
+  { key: "obstacle2", h: 56, hit: { w: 60, h: 48 } },
+  { key: "obstacle3", h: 46, hit: { w: 30, h: 40 } },
+];
+
+// ---------- ASSET ----------
+const NAMES = [
+  "run", "duck",
+  "obstacle1", "obstacle2", "obstacle3",
+  "road", "background", "building",
+];
+const IMG = {};
+NAMES.forEach((n) => {
+  const img = new Image();
+  img.src = `assets/${n}.png`;
+  IMG[n] = img;
+});
+const ok = (img) => img && img.complete && img.naturalWidth > 0;
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// gambar sprite: tengah di cx, dasar di "bottom", tinggi h (lebar mengikuti rasio asli)
+// fb = kotak pengganti kalau file gambarnya belum ada
+function sprite(name, cx, bottom, h, fb) {
+  const img = IMG[name];
+  if (ok(img)) {
+    const w = (h * img.naturalWidth) / img.naturalHeight;
+    ctx.drawImage(img, Math.round(cx - w / 2), Math.round(bottom - h), Math.round(w), Math.round(h));
+    return true;
+  }
+  if (fb) {
+    ctx.fillStyle = fb.color;
+    ctx.fillRect(cx - fb.w / 2, bottom - h, fb.w, h);
+  }
+  return false;
+}
+
+// gambar berulang ke samping tanpa putus (endless). mirror = balik selang-seling
+function tileRow(name, y, h, scroll, mirror) {
+  const img = IMG[name];
+  if (!ok(img)) return false;
+  const w = Math.max(1, Math.round((h * img.naturalWidth) / img.naturalHeight));
+  const k0 = Math.floor(scroll / w);
+  const off = scroll - k0 * w;
+  for (let i = 0; -off + i * w < W; i++) {
+    const x = Math.round(-off + i * w);
+    if (mirror && (k0 + i) % 2 !== 0) {
+      ctx.save();
+      ctx.translate(x + w, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, w, h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, x, y, w, h);
+    }
+  }
+  return true;
+}
 
 // ---------- STATE ----------
 let state = "ready"; // ready | playing | over
 let score = 0;
 let speed = 6;
 let frame = 0;
+let far = 0; // jarak tempuh, dipakai untuk efek parallax
 let highScore = 0;
 try { highScore = Number(localStorage.getItem("dinoHigh")) || 0; } catch (e) {}
 
@@ -19,42 +99,13 @@ let obstacles = [];
 let distSinceSpawn = 0;
 let nextGap = 400;
 
-let theme = "siang";
-let obstacleType = "kaktus";
-let headImg = null;
-let obstacleImg = null;
-let bgImg = null;
-let groundImg = null;
-
-let groundOffset = 0;
-let groundScroll = 0;
-
-const clouds = [
-  { x: 100, y: 50 },
-  { x: 420, y: 80 },
-  { x: 700, y: 40 },
-];
-const stars = Array.from({ length: 40 }, () => ({
-  x: Math.random() * W,
-  y: Math.random() * 180,
-}));
-
-const THEMES = {
-  siang: { sky: "#bfe8ff", ground: "#c9a66b", line: "#535353", cloud: "#ffffff", text: "#333" },
-  senja: { sky: "#ffb36b", ground: "#7a4a2b", line: "#3b2416", cloud: "#ffd9b0", text: "#3b2416" },
-  malam: { sky: "#10163a", ground: "#2b2f55", line: "#8890c9", cloud: "#2a3163", text: "#e8e8ff" },
-};
-
-// ---------- PLAYER ----------
-const STAND_W = 40, STAND_H = 60;
-const DUCK_W = 54, DUCK_H = 34;
 const keys = { down: false };
-
 const player = {
-  x: 60, y: GROUND_Y - STAND_H, w: STAND_W, h: STAND_H,
+  x: PCX - STAND.w / 2, y: GROUND_Y - STAND.h, w: STAND.w, h: STAND.h,
   vy: 0, onGround: true, ducking: false,
 };
 
+// ---------- KONTROL ----------
 function resetGame() {
   score = 0;
   speed = 6;
@@ -62,8 +113,8 @@ function resetGame() {
   obstacles = [];
   distSinceSpawn = 0;
   nextGap = 400;
-  player.h = STAND_H;
-  player.w = STAND_W;
+  player.w = STAND.w;
+  player.h = STAND.h;
   player.y = GROUND_Y - player.h;
   player.vy = 0;
   player.onGround = true;
@@ -98,7 +149,6 @@ document.addEventListener("keyup", (e) => {
 window.addEventListener("blur", () => (keys.down = false));
 canvas.addEventListener("pointerdown", jump);
 
-// tombol nunduk untuk HP
 const duckBtn = document.getElementById("duckBtn");
 duckBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -110,33 +160,12 @@ duckBtn.addEventListener("pointerdown", (e) => {
 
 // ---------- OBSTACLE ----------
 function spawnObstacle() {
-  let w, h;
-
-  // burung muncul setelah skor 150, ketinggian acak
-  if (score > 150 && Math.random() < 0.3) {
-    const lift = Math.random() < 0.6 ? 34 : 80; // 34 = rendah (nunduk), 80 = tinggi (lewat di atas kepala)
-    obstacles.push({ x: W + 20, y: GROUND_Y - 24 - lift, w: 44, h: 24, type: "bird" });
-    return;
-  }
-
-  if (obstacleImg) {
-    h = 50;
-    w = Math.min(90, h * (obstacleImg.width / obstacleImg.height));
-  } else if (obstacleType === "kaktus") {
-    w = 28;
-    h = 40 + Math.random() * 25;
-  } else if (obstacleType === "batu") {
-    w = 44;
-    h = 28;
-  } else {
-    w = 36;
-    h = 36;
-  }
-  obstacles.push({ x: W + 20, y: GROUND_Y - h, w, h });
+  const d = pick(GROUND_OBS);
+  obstacles.push({ x: W + 20, y: GROUND_Y - d.hit.h, w: d.hit.w, h: d.hit.h, def: d });
 }
 
 function hit(a, b) {
-  const pad = 6; // hitbox dikecilkan sedikit biar terasa adil
+  const pad = 4; // hitbox dikecilkan sedikit biar terasa adil
   return (
     a.x + pad < b.x + b.w &&
     a.x + a.w - pad > b.x &&
@@ -147,13 +176,8 @@ function hit(a, b) {
 
 // ---------- UPDATE ----------
 function update() {
-  groundOffset = (groundOffset + (state === "playing" ? speed : 1)) % 40;
-  groundScroll += state === "playing" ? speed : 1;
-
-  clouds.forEach((c) => {
-    c.x -= 0.5;
-    if (c.x < -80) c.x = W + 40;
-  });
+  // background tetap bergerak pelan saat menunggu, cepat saat main
+  far += state === "playing" ? speed : 0.5;
 
   if (state !== "playing") return;
 
@@ -161,11 +185,12 @@ function update() {
   speed = Math.min(14, 6 + score / 200);
   score += speed * 0.03;
 
-  // nunduk (hanya bisa kalau di tanah)
-  const ducking = keys.down && player.onGround;
-  player.ducking = ducking;
-  player.h = ducking ? DUCK_H : STAND_H;
-  player.w = ducking ? DUCK_W : STAND_W;
+  // merunduk (hanya di tanah)
+  player.ducking = keys.down && player.onGround;
+  const box = player.ducking ? DUCK : STAND;
+  player.w = box.w;
+  player.h = box.h;
+  player.x = PCX - player.w / 2;
   if (player.onGround) player.y = GROUND_Y - player.h;
 
   // fisika (tahan ↓ di udara = jatuh lebih cepat)
@@ -177,7 +202,7 @@ function update() {
     player.onGround = true;
   }
 
-  // spawn obstacle
+  // munculkan obstacle
   distSinceSpawn += speed;
   if (distSinceSpawn >= nextGap) {
     spawnObstacle();
@@ -192,56 +217,107 @@ function update() {
   for (const o of obstacles) {
     if (hit(player, o)) {
       state = "over";
-      const s = Math.floor(score);
-      if (s > highScore) {
-        highScore = s;
-        try { localStorage.setItem("dinoHigh", s); } catch (e) {}
+      player.y = GROUND_Y - player.h;
+      const sc = Math.floor(score);
+      if (sc > highScore) {
+        highScore = sc;
+        try { localStorage.setItem("dinoHigh", sc); } catch (e) {}
       }
       break;
     }
   }
 }
 
-// ---------- DRAW ----------
-function drawBackground() {
-  const t = THEMES[theme];
-  ctx.fillStyle = t.sky;
-  ctx.fillRect(0, 0, W, H);
+// ---------- GAMBAR ----------
+function drawBuildings() {
+  const img = IMG.building;
+  if (!ok(img)) return;
+  const bw = Math.round((BUILDING_H * img.naturalWidth) / img.naturalHeight);
+  const period = bw + BUILDING_GAP;
+  const off = (far * BUILDING_SPEED) % period;
+  for (let x = -off; x < W; x += period) {
+    ctx.drawImage(img, Math.round(x), ROAD_Y + 4 - BUILDING_H, bw, BUILDING_H);
+  }
+}
 
-  if (bgImg) {
-    // gambar dipotong dari tengah supaya memenuhi area langit
-    const scale = Math.max(W / bgImg.width, GROUND_Y / bgImg.height);
-    const sw = W / scale;
-    const sh = GROUND_Y / scale;
-    ctx.drawImage(bgImg, (bgImg.width - sw) / 2, (bgImg.height - sh) / 2, sw, sh, 0, 0, W, GROUND_Y);
-  } else {
-    if (theme === "malam") {
-      ctx.fillStyle = "#ffffff";
-      stars.forEach((s) => ctx.fillRect(s.x, s.y, 2, 2));
-      ctx.fillStyle = "#f5f0c8";
-      ctx.beginPath();
-      ctx.arc(680, 60, 24, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (theme === "senja") {
-      ctx.fillStyle = "#ff7043";
-      ctx.beginPath();
-      ctx.arc(120, GROUND_Y, 60, Math.PI, 0);
-      ctx.fill();
-    }
-    ctx.fillStyle = t.cloud;
-    clouds.forEach((c) => {
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y, 30, 12, 0, 0, Math.PI * 2);
-      ctx.ellipse(c.x + 22, c.y - 6, 20, 10, 0, 0, Math.PI * 2);
-      ctx.ellipse(c.x - 20, c.y - 4, 18, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-    });
+function drawBackground() {
+  // langit (warna cadangan kalau background.png belum ada)
+  ctx.fillStyle = "#a8dcf5";
+  ctx.fillRect(0, 0, W, ROAD_Y + 10);
+
+  // background: bergerak pelan, berulang tanpa putus
+  tileRow("background", 0, ROAD_Y + 10, far * BG_SPEED, BG_MIRROR);
+
+  // gedung Siti Walidah: bergerak lebih cepat dari background
+  drawBuildings();
+
+  // jalan: paling cepat, sama dengan kecepatan obstacle
+  if (!tileRow("road", ROAD_Y, H - ROAD_Y, far, false)) {
+    ctx.fillStyle = "#555";
+    ctx.fillRect(0, ROAD_Y, W, H - ROAD_Y);
+    ctx.fillStyle = "#ddd";
+    for (let x = -(far % 80); x < W; x += 80) ctx.fillRect(x, ROAD_Y + 30, 40, 3);
+  }
+}
+
+function drawObstacle(o) {
+  const d = o.def;
+  sprite(d.key, o.x + o.w / 2, GROUND_Y, d.h, { w: o.w, color: "#a1662f" });
+}
+
+function drawPlayer() {
+  let bottom = player.y + player.h;
+
+  if (player.ducking && state === "playing") {
+    // gambar merunduk
+    sprite("duck", PCX, bottom, DUCK.sprite, { w: player.w, color: "#4caf50" });
+    return;
   }
 
-  // tanah / rumput
-  if (groundImg) {
-    const gh = H - GROUND_Y;
-    const tw = Math.max(20, Math.round((groundImg.width * gh) / groundImg.height));
-    const off = groundScroll % tw;
-    for (let x = -off; x
+  // gambar lari (dipakai juga saat lompat, menunggu, dan game over)
+  if (state === "playing" && player.onGround && RUN_BOB > 0) {
+    bottom -= Math.abs(Math.sin(frame * 0.35)) * RUN_BOB; // efek memantul
+  }
+  sprite("run", PCX, bottom, STAND.sprite, { w: player.w, color: "#4caf50" });
+}
+
+function drawHUD() {
+  ctx.fillStyle = "#2f4f1f";
+  ctx.font = "bold 20px monospace";
+  ctx.textAlign = "right";
+  const pad = (n) => String(n).padStart(5, "0");
+  ctx.fillText(`HI ${pad(highScore)}   ${pad(Math.floor(score))}`, W - 16, 30);
+
+  ctx.textAlign = "center";
+  if (state === "ready") {
+    ctx.font = "bold 22px sans-serif";
+    ctx.fillText("Tekan SPASI atau tap untuk mulai", W / 2, 120);
+  }
+  if (state === "over") {
+    ctx.font = "bold 36px sans-serif";
+    ctx.fillText("GAME OVER", W / 2, 110);
+    ctx.font = "18px sans-serif";
+    ctx.fillText("Tekan SPASI atau tap untuk main lagi", W / 2, 140);
+  }
+}
+
+function draw() {
+  drawBackground();
+  obstacles.forEach(drawObstacle);
+  drawPlayer();
+  drawHUD();
+
+  if (DEBUG) {
+    ctx.strokeStyle = "red";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(player.x, player.y, player.w, player.h);
+    obstacles.forEach((o) => ctx.strokeRect(o.x, o.y, o.w, o.h));
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
