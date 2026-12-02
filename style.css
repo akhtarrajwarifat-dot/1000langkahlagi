@@ -13,10 +13,12 @@ body {
 
 canvas {
   display: block;
+  width: 800px;
   max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
   border: 2px solid #535353;
   touch-action: manipulation;
-  image-rendering: pixelated;
 }
 
 #duckBtn,
@@ -49,10 +51,9 @@ canvas {
 }
 
 #wrap:fullscreen canvas {
-  width: 100%;
-  height: 100%;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
   max-width: none;
-  object-fit: contain; /* menjaga rasio 16:9, sisanya hitam */
   border: none;
 }
 
