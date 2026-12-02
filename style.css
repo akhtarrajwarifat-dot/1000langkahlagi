@@ -47,7 +47,6 @@ canvas {
   width: 100vw;
   height: 100vh;
   background: #000;
-  position: relative;
 }
 
 #wrap:fullscreen canvas {
@@ -57,7 +56,6 @@ canvas {
   border: none;
 }
 
-/* tombol nunduk melayang di pojok (untuk HP/tablet) */
 /* sembunyikan tombol nunduk saat fullscreen */
 #wrap:fullscreen #duckBtn {
   display: none;
