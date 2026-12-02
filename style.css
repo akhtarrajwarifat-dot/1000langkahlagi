@@ -57,10 +57,7 @@ canvas {
 }
 
 /* tombol nunduk melayang di pojok (untuk HP/tablet) */
+/* sembunyikan tombol nunduk saat fullscreen */
 #wrap:fullscreen #duckBtn {
-  position: absolute;
-  right: 20px;
-  bottom: 20px;
-  margin: 0;
-  opacity: 0.6;
+  display: none;
 }
