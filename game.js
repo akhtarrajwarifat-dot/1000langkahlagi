@@ -38,6 +38,7 @@ const PCX = 83;          // posisi tengah karakter (sumbu X)
 const DEBUG = false;     // true = tampilkan kotak hitbox
 
 const RUN_BOB = 3;       // pantulan saat lari (0 = mati)
+const LOGO_H = 60; // tinggi logo di pojok kiri atas (lebar mengikuti rasio asli)
 
 // Background & gedung
 const BG_SPEED = 0.1;       // kecepatan background
@@ -77,6 +78,7 @@ const NAMES = [
   "fly1", "fly2",
   "road", "background",
   "building", "building2", "building3",
+  "logo",
 ];
 const IMG = {};
 
@@ -364,6 +366,14 @@ function drawPlayer() {
 }
 
 function drawHUD() {
+  // logo kampanye di pojok kiri atas
+  const logo = IMG.logo;
+  if (ok(logo)) {
+    const lw = (LOGO_H * logo.naturalWidth) / logo.naturalHeight;
+    ctx.drawImage(logo, 16, 12, lw, LOGO_H);
+  }
+
+  // skor
   ctx.fillStyle = "#2f4f1f";
   ctx.font = "bold 20px monospace";
   ctx.textAlign = "right";
@@ -376,13 +386,19 @@ function drawHUD() {
     ctx.fillText("Tekan SPASI atau tap untuk mulai", W / 2, 120);
   }
   if (state === "over") {
-    ctx.font = "bold 36px sans-serif";
-    ctx.fillText("GAME OVER", W / 2, 110);
-    ctx.font = "18px sans-serif";
-    ctx.fillText("Tekan SPASI atau tap untuk main lagi", W / 2, 140);
+    // panel putih transparan supaya tulisan terbaca di atas background apa pun
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillRect(W / 2 - 270, 70, 540, 112);
+
+    ctx.fillStyle = "#2f4f1f";
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillText("Wah, Gapapa.", W / 2, 108);
+    ctx.fillText("Ayo coba 1000 langkah lagi!!", W / 2, 146);
+
+    ctx.font = "16px sans-serif";
+    ctx.fillText("Tekan SPASI atau tap untuk main lagi", W / 2, 172);
   }
 }
-
 function draw() {
   drawBackground();
   obstacles.forEach(drawObstacle);
