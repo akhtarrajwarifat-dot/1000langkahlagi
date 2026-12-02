@@ -218,9 +218,10 @@ function updateBuildings(delta) {
   const avail = BUILDINGS.filter((d) => ok(IMG[d.key]));
   if (avail.length === 0) return;
 
+  // gedung baru hanya dibuat kalau gedung terakhir sudah cukup jauh ke kiri
   const last = bldgs[bldgs.length - 1];
-  const nextX = last ? last.x + last.w + last.gap : W * 0.5;
-  if (nextX > W + 50) return;
+  const nextX = last ? last.x + last.w + last.gap : W + 20;
+  if (nextX > W + 20) return;
 
   let choices = avail.filter((d) => d.key !== lastBuildingKey);
   if (choices.length === 0) choices = avail;
@@ -232,7 +233,7 @@ function updateBuildings(delta) {
     key: def.key,
     h: def.h,
     w: Math.round((def.h * img.naturalWidth) / img.naturalHeight),
-    x: nextX,
+    x: Math.max(nextX, W + 20), // selalu mulai dari luar layar kanan
     gap: BUILDING_GAP * (0.8 + Math.random() * 0.6),
   });
 }
