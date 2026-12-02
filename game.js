@@ -1,16 +1,30 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-// Ukuran dunia game (tetap). Resolusi gambar menyesuaikan layar secara otomatis.
-const RES_W = 1920;
-const RES_H = 1080;
+// Ukuran dunia game (tetap). Resolusi gambar menyesuaikan.
+const W = 800;
+const H = 450;
+const FORCE_1080 = true; // true = selalu 1920x1080, false = ikut ukuran layar
+const SMOOTH = true;     // true = halus & HD, false = kotak-kotak tajam ala pixel art
 
 function resizeCanvas() {
-  if (canvas.width !== RES_W || canvas.height !== RES_H) {
-    canvas.width = RES_W;
-    canvas.height = RES_H;
+  let bw, bh;
+  if (FORCE_1080) {
+    bw = 1920;
+    bh = 1080;
+  } else {
+    const dpr = window.devicePixelRatio || 1;
+    const cw = canvas.clientWidth;
+    const ch = canvas.clientHeight;
+    if (!cw || !ch) return;
+    bw = Math.round(cw * dpr);
+    bh = Math.round(ch * dpr);
   }
-  ctx.setTransform(RES_W / W, 0, 0, RES_H / H, 0, 0);
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  ctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
   ctx.imageSmoothingEnabled = SMOOTH;
   ctx.imageSmoothingQuality = "high";
 }
@@ -409,8 +423,8 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- LOOP (selalu di paling bawah) ----------
 function loop() {
-  resizeCanvas();
   try {
+    resizeCanvas();
     update();
     draw();
   } catch (err) {
