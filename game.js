@@ -1,8 +1,19 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-ctx.imageSmoothingEnabled = false; // pixel art tetap tajam
-const W = canvas.width;
-const H = canvas.height;
+
+// Ukuran dunia game (tetap). Resolusi gambar menyesuaikan layar secara otomatis.
+const RES_W = 1920;
+const RES_H = 1080;
+
+function resizeCanvas() {
+  if (canvas.width !== RES_W || canvas.height !== RES_H) {
+    canvas.width = RES_W;
+    canvas.height = RES_H;
+  }
+  ctx.setTransform(RES_W / W, 0, 0, RES_H / H, 0, 0);
+  ctx.imageSmoothingEnabled = SMOOTH;
+  ctx.imageSmoothingQuality = "high";
+}
 
 // ---------- PENGATURAN ----------
 const ROAD_Y = H - 62;   // bagian atas jalan (batas langit)
@@ -398,6 +409,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- LOOP (selalu di paling bawah) ----------
 function loop() {
+  resizeCanvas();
   try {
     update();
     draw();
