@@ -437,9 +437,39 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "KeyF" && !e.repeat) toggleFullscreen();
 });
 
+// ---------- GAMEPAD ----------
+// X (PlayStation) / A (Xbox) = lompat, O (PlayStation) / B (Xbox) = merunduk
+let padJumpHeld = false;
+let padDuckHeld = false;
+
+function pollGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let jumpNow = false;
+  let duckNow = false;
+
+  for (const p of pads) {
+    if (!p) continue;
+    if (p.buttons[0] && p.buttons[0].pressed) jumpNow = true;  // X / A
+    if (p.buttons[12] && p.buttons[12].pressed) jumpNow = true; // D-pad atas
+    if (p.buttons[1] && p.buttons[1].pressed) duckNow = true;  // O / B
+    if (p.buttons[13] && p.buttons[13].pressed) duckNow = true; // D-pad bawah
+  }
+
+  // lompat hanya sekali per tekan (tidak berulang saat ditahan)
+  if (jumpNow && !padJumpHeld) jump();
+  padJumpHeld = jumpNow;
+
+  // merunduk: aktif selama ditahan
+  if (duckNow !== padDuckHeld) {
+    padDuckHeld = duckNow;
+    keys.down = duckNow;
+  }
+}
+
 // ---------- LOOP (selalu di paling bawah) ----------
 function loop() {
   try {
+    pollGamepad();
     resizeCanvas();
     update();
     draw();
