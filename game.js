@@ -272,16 +272,17 @@ function drawBuildings() {
 }
 
 // ---------- UPDATE ----------
-function update() {
-  const delta = state === "playing" ? speed : 0.5;
+function update(dt) {
+  // dt = 1 artinya satu frame di layar 60 Hz
+  const delta = (state === "playing" ? speed : 0.5) * dt;
   far += delta;
   updateBuildings(delta);
 
   if (state !== "playing") return;
 
-  frame++;
+  frame += dt;
   speed = Math.min(14, 6 + score / 200);
-  score += speed * 0.03;
+  score += speed * 0.03 * dt;
 
   player.ducking = keys.down && player.onGround;
   const box = player.ducking ? DUCK : STAND;
@@ -290,22 +291,22 @@ function update() {
   player.x = PCX - player.w / 2;
   if (player.onGround) player.y = GROUND_Y - player.h;
 
-  player.vy += keys.down && !player.onGround ? GRAVITY * 3 : GRAVITY;
-  player.y += player.vy;
+  player.vy += (keys.down && !player.onGround ? GRAVITY * 3 : GRAVITY) * dt;
+  player.y += player.vy * dt;
   if (player.y >= GROUND_Y - player.h) {
     player.y = GROUND_Y - player.h;
     player.vy = 0;
     player.onGround = true;
   }
 
-  distSinceSpawn += speed;
+  distSinceSpawn += speed * dt;
   if (distSinceSpawn >= nextGap) {
     spawnObstacle();
     distSinceSpawn = 0;
     nextGap = 350 + Math.random() * 350 + speed * 20;
   }
 
-  obstacles.forEach((o) => (o.x -= speed));
+  obstacles.forEach((o) => (o.x -= speed * dt));
   obstacles = obstacles.filter((o) => o.x + o.w > -10);
 
   for (const o of obstacles) {
@@ -467,15 +468,22 @@ function pollGamepad() {
 }
 
 // ---------- LOOP (selalu di paling bawah) ----------
-function loop() {
+let lastTime = performance.now();
+
+function loop(now) {
+  now = now || performance.now();
+  // selisih waktu dibanding 60 fps, dibatasi supaya tidak "loncat" saat tab sempat berhenti
+  const dt = Math.min(3, (now - lastTime) / (1000 / 60));
+  lastTime = now;
+
   try {
     pollGamepad();
     resizeCanvas();
-    update();
+    update(dt);
     draw();
   } catch (err) {
     console.error(err);
   }
   requestAnimationFrame(loop);
 }
-loop();
+requestAnimationFrame(loop);
