@@ -37,18 +37,17 @@ const JUMP_POWER = -13;
 const PCX = 83;          // posisi tengah karakter (sumbu X)
 const DEBUG = false;     // true = tampilkan kotak hitbox
 
-const LOGO_H = 60;       // tinggi logo di pojok kiri atas
+const LOGO_H = 60;       // tinggi logo di pojok kiri atas saat bermain
 
 // Jumlah frame tiap animasi karakter
 const PLAYER_SETS = { run: 8, jump: 6, roll: 8, dead: 5 };
 
 // Animasi karakter
 const RUN_DRAW_H = 84;      // tinggi gambar run1 di dalam game (frame lain mengikuti skalanya)
-const SPRITE_Y_OFFSET = 0;  // geser gambar karakter ke bawah (+) atau atas (-) kalau kaki kurang pas di jalan
+const SPRITE_Y_OFFSET = 0;  // geser gambar karakter ke bawah (+) atau atas (-)
 const RUN_ANIM = 0.025;     // makin besar, ayunan kaki makin cepat
 
 // Skala tiap set gambar (tiap sheet dibuat terpisah, jadi ukuran karakternya bisa beda)
-// Kalau satu set terlihat lebih kecil dari yang lain, naikkan angkanya. Kalau lebih besar, turunkan.
 const SET_SCALE = { run: 1, jump: 1, roll: 1.45, dead: 1 };
 
 // Guling (tekan ↓ sekali)
@@ -56,6 +55,9 @@ const ROLL_FPS = 12;     // kecepatan animasi guling (makin kecil = guling makin
 const ROLL_LOW_FROM = 1; // hitbox rendah mulai frame guling ke-2 ...
 const ROLL_LOW_TO = 5;   // ... sampai frame ke-6 (hitungan dari 0)
 const ROLL_TICKS = (PLAYER_SETS.roll * 60) / ROLL_FPS;
+
+// Musik: pengali volume sesuai kondisi game
+const MUSIC_MULT = { ready: 0.6, playing: 1, over: 0.3 };
 
 // Background & gedung
 const BG_SPEED = 0.1;       // kecepatan background
@@ -158,7 +160,11 @@ function tileRow(name, y, h, scroll, mirror) {
 }
 
 // ---------- STATE ----------
-let state = "ready"; // ready | playing | over
+// ready = layar menu awal | playing = main | over = game over
+let state = "ready";
+let settingsOpen = false; // panel pengaturan terbuka (game berhenti sementara kalau sedang main)
+let interacted = false;   // pemain sudah menyentuh/menekan sesuatu (syarat browser untuk memutar musik)
+
 let score = 0;
 let speed = 6;
 let frame = 0;
@@ -174,11 +180,11 @@ let bldgs = [];
 let lastBuildingKey = null;
 
 // penghitung waktu animasi karakter (satuan: 1 = satu frame di layar 60 Hz)
-let runPhase = 0;      // posisi siklus lari
-let airT = 0;          // lama di udara sejak lompat
-let landT = 0;         // sisa waktu pose mendarat
-let deadT = 0;         // lama sejak game over
-let rollT = -1;        // lama berguling (-1 = sedang tidak berguling)
+let runPhase = 0;       // posisi siklus lari
+let airT = 0;           // lama di udara sejak lompat
+let landT = 0;          // sisa waktu pose mendarat
+let deadT = 0;          // lama sejak game over
+let rollT = -1;         // lama berguling (-1 = sedang tidak berguling)
 let rollQueued = false; // ↓ ditekan di udara: jatuh cepat lalu berguling saat mendarat
 
 const player = {
@@ -210,6 +216,8 @@ function resetGame() {
 }
 
 function jump() {
+  interacted = true;
+  if (settingsOpen) return;
   if (state !== "playing") {
     // tunggu animasi tersandung sebentar supaya tidak langsung restart tanpa sengaja
     if (state === "over" && deadT < 30) return;
@@ -226,7 +234,8 @@ function jump() {
 }
 
 function duck() {
-  if (state !== "playing") return;
+  interacted = true;
+  if (settingsOpen || state !== "playing") return;
   if (player.onGround) {
     if (rollT < 0) rollT = 0; // mulai berguling
   } else {
@@ -234,7 +243,15 @@ function duck() {
   }
 }
 
+window.addEventListener("pointerdown", () => (interacted = true), { passive: true });
+window.addEventListener("keydown", () => (interacted = true));
+
 document.addEventListener("keydown", (e) => {
+  // saat pengaturan terbuka, tombol game tidak aktif (Esc menutup panel)
+  if (settingsOpen) {
+    if (e.code === "Escape") closeSettings();
+    return;
+  }
   if (e.code === "Space" || e.code === "ArrowUp") {
     e.preventDefault();
     if (!e.repeat) jump();
@@ -472,6 +489,8 @@ function drawPlayer() {
 }
 
 function drawHUD() {
+  if (state === "ready") return; // layar menu punya tampilannya sendiri
+
   // logo kampanye di pojok kiri atas
   const logo = IMG.logo;
   if (ok(logo)) {
@@ -479,18 +498,14 @@ function drawHUD() {
     ctx.drawImage(logo, 16, 12, lw, LOGO_H);
   }
 
-  // skor
+  // skor (digeser ke kiri supaya tidak tertutup tombol pengaturan)
   ctx.fillStyle = "#2f4f1f";
   ctx.font = "bold 20px monospace";
   ctx.textAlign = "right";
   const pad = (n) => String(n).padStart(5, "0");
-  ctx.fillText(`HI ${pad(highScore)}   ${pad(Math.floor(score))}`, W - 16, 30);
+  ctx.fillText(`HI ${pad(highScore)}   ${pad(Math.floor(score))}`, W - 84, 30);
 
   ctx.textAlign = "center";
-  if (state === "ready") {
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillText("Tekan SPASI atau tap untuk mulai", W / 2, 120);
-  }
   if (state === "over") {
     ctx.fillStyle = "rgba(255,255,255,0.75)";
     ctx.fillRect(W / 2 - 270, 70, 540, 112);
@@ -544,14 +559,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- GAMEPAD ----------
-// X (PlayStation) / A (Xbox) = lompat, O (PlayStation) / B (Xbox) = berguling
+// X (PlayStation) / A (Xbox) = lompat, O (PlayStation) / B (Xbox) = berguling,
+// Start/Options = buka-tutup pengaturan
 let padJumpHeld = false;
 let padDuckHeld = false;
+let padStartHeld = false;
 
 function pollGamepad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let jumpNow = false;
   let duckNow = false;
+  let startNow = false;
 
   for (const p of pads) {
     if (!p) continue;
@@ -559,6 +577,7 @@ function pollGamepad() {
     if (p.buttons[12] && p.buttons[12].pressed) jumpNow = true; // D-pad atas
     if (p.buttons[1] && p.buttons[1].pressed) duckNow = true;   // O / B
     if (p.buttons[13] && p.buttons[13].pressed) duckNow = true; // D-pad bawah
+    if (p.buttons[9] && p.buttons[9].pressed) startNow = true;  // Start / Options
   }
 
   if (jumpNow && !padJumpHeld) jump();
@@ -566,6 +585,176 @@ function pollGamepad() {
 
   if (duckNow && !padDuckHeld) duck();
   padDuckHeld = duckNow;
+
+  if (startNow && !padStartHeld) toggleSettings();
+  padStartHeld = startNow;
+}
+
+// ---------- MUSIK ----------
+const music = new Audio("assets/music.mp3");
+music.loop = true;
+music.preload = "auto";
+
+// kalau file ternyata bernama music.mp3.mp3, coba itu; kalau tetap gagal, musik dilewati
+let musicRetried = false;
+let musicBroken = false;
+music.addEventListener("error", () => {
+  if (!musicRetried) {
+    musicRetried = true;
+    music.src = "assets/music.mp3.mp3";
+  } else {
+    musicBroken = true;
+  }
+});
+
+let musicOn = true;
+let userVol = 0.5;
+try {
+  musicOn = localStorage.getItem("dinoMusic") !== "0";
+  const v = localStorage.getItem("dinoVol");
+  if (v !== null && !isNaN(Number(v))) userVol = Math.max(0, Math.min(1, Number(v)));
+} catch (e) {}
+
+let musicVol = 0;
+let musicTry = 0;
+
+function updateMusic(dt) {
+  if (musicBroken) return;
+  const wantPlay = interacted && musicOn;
+  const target = wantPlay ? userVol * (MUSIC_MULT[state] || 1) : 0;
+
+  // naik/turun volume secara halus
+  musicVol += (target - musicVol) * Math.min(1, 0.08 * dt);
+  music.volume = Math.max(0, Math.min(1, musicVol));
+
+  if (wantPlay && music.paused) {
+    musicTry -= dt;
+    if (musicTry <= 0) {
+      musicTry = 30; // kalau diblokir browser, coba lagi tiap setengah detik
+      music.play().catch(() => {});
+    }
+  } else if (!wantPlay && !music.paused && musicVol < 0.01) {
+    music.pause();
+  }
+}
+
+// ---------- MENU & PENGATURAN ----------
+const menuEl = document.getElementById("menu");
+const menuHiEl = document.getElementById("menuHi");
+const settingsEl = document.getElementById("settings");
+const gearBtn = document.getElementById("gearBtn");
+const playBtn = document.getElementById("playBtn");
+const menuSettingsBtn = document.getElementById("menuSettingsBtn");
+const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+const toMenuBtn = document.getElementById("toMenuBtn");
+const setFsBtn = document.getElementById("setFsBtn");
+const resetHiBtn = document.getElementById("resetHiBtn");
+const musicToggle = document.getElementById("musicToggle");
+const musicVolEl = document.getElementById("musicVol");
+const menuLogo = document.getElementById("menuLogo");
+
+// logo di menu: coba logo.png, lalu logo.png.png, kalau tidak ada tetap tersembunyi
+let logoTries = 0;
+menuLogo.addEventListener("load", () => (menuLogo.style.display = "block"));
+menuLogo.addEventListener("error", () => {
+  if (logoTries++ === 0) menuLogo.src = "assets/logo.png.png";
+  else menuLogo.style.display = "none";
+});
+menuLogo.src = "assets/logo.png";
+
+function openSettings() {
+  interacted = true;
+  settingsOpen = true;
+}
+function closeSettings() {
+  settingsOpen = false;
+}
+function toggleSettings() {
+  if (settingsOpen) closeSettings();
+  else openSettings();
+}
+function goMenu() {
+  resetGame();
+  state = "ready";
+  settingsOpen = false;
+}
+
+function press(btn, fn) {
+  btn.addEventListener("click", () => {
+    fn();
+    btn.blur();
+  });
+}
+press(gearBtn, toggleSettings);
+press(playBtn, () => {
+  interacted = true;
+  resetGame();
+});
+press(menuSettingsBtn, openSettings);
+press(closeSettingsBtn, closeSettings);
+press(toMenuBtn, goMenu);
+press(setFsBtn, toggleFullscreen);
+
+// musik: saklar, volume, dan tombol M
+musicToggle.checked = musicOn;
+musicVolEl.value = String(Math.round(userVol * 100));
+
+function saveMusicPrefs() {
+  try {
+    localStorage.setItem("dinoMusic", musicOn ? "1" : "0");
+    localStorage.setItem("dinoVol", String(userVol));
+  } catch (e) {}
+}
+musicToggle.addEventListener("change", () => {
+  musicOn = musicToggle.checked;
+  interacted = true;
+  saveMusicPrefs();
+});
+musicVolEl.addEventListener("input", () => {
+  userVol = Number(musicVolEl.value) / 100;
+  interacted = true;
+  saveMusicPrefs();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.code === "KeyM" && !e.repeat) {
+    musicOn = !musicOn;
+    musicToggle.checked = musicOn;
+    saveMusicPrefs();
+  }
+});
+
+// reset skor tertinggi (dua kali tap supaya tidak terhapus tidak sengaja)
+let resetArmed = false;
+let resetTimer = null;
+resetHiBtn.addEventListener("click", () => {
+  clearTimeout(resetTimer);
+  if (!resetArmed) {
+    resetArmed = true;
+    resetHiBtn.textContent = "Yakin? Tap lagi";
+    resetTimer = setTimeout(() => {
+      resetArmed = false;
+      resetHiBtn.textContent = "Reset";
+    }, 3000);
+  } else {
+    resetArmed = false;
+    highScore = 0;
+    try { localStorage.removeItem("dinoHigh"); } catch (e) {}
+    resetHiBtn.textContent = "Sudah direset";
+    resetTimer = setTimeout(() => (resetHiBtn.textContent = "Reset"), 1500);
+  }
+  resetHiBtn.blur();
+});
+
+// sinkronkan tampilan menu/pengaturan dengan kondisi game
+let lastHi = -1;
+function syncUI() {
+  menuEl.style.display = state === "ready" && !settingsOpen ? "flex" : "none";
+  settingsEl.style.display = settingsOpen ? "flex" : "none";
+  toMenuBtn.style.display = state === "ready" ? "none" : "";
+  if (highScore !== lastHi) {
+    lastHi = highScore;
+    menuHiEl.textContent = "Skor tertinggi: " + String(highScore).padStart(5, "0");
+  }
 }
 
 // ---------- LOOP (selalu di paling bawah) ----------
@@ -579,7 +768,10 @@ function loop(now) {
   try {
     pollGamepad();
     resizeCanvas();
-    update(dt);
+    // game berhenti sementara kalau pengaturan dibuka saat sedang main
+    if (!(settingsOpen && state === "playing")) update(dt);
+    updateMusic(dt);
+    syncUI();
     draw();
   } catch (err) {
     console.error(err);
