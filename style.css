@@ -6,17 +6,35 @@ body {
   padding: 20px;
 }
 
+#rotateTip {
+  display: none;
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #555;
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  #rotateTip { display: block; }
+}
+
 #wrap {
   display: inline-block;
   max-width: 100%;
 }
 
-canvas {
-  display: block;
+/* "panggung" game: canvas dan semua lapisan menu berada di dalamnya */
+#stage {
+  position: relative;
   width: 800px;
   max-width: 100%;
-  height: auto;
   aspect-ratio: 16 / 9;
+  container-type: inline-size; /* ukuran teks menu mengikuti lebar layar game */
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   border: 2px solid #535353;
   touch-action: manipulation;
 }
@@ -33,10 +51,160 @@ canvas {
   -webkit-user-select: none;
   touch-action: manipulation;
 }
-
 #duckBtn:active,
 #fsBtn:active {
   background: #ddd;
+}
+
+/* ---------- TOMBOL PENGATURAN (pojok kanan atas) ---------- */
+#gearBtn {
+  position: absolute;
+  top: 2.2%;
+  right: 1.4%;
+  z-index: 10;
+  width: 6%;
+  min-width: 32px;
+  max-width: 54px;
+  aspect-ratio: 1;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: clamp(16px, 3.6cqw, 32px);
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+#gearBtn:active {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- LAPISAN MENU & PENGATURAN ---------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.6cqw, 14px);
+  padding: 2cqw;
+  box-sizing: border-box;
+  color: #fff;
+  text-align: center;
+  background: rgba(8, 20, 40, 0.55);
+  overflow: hidden;
+}
+.overlay.dark {
+  background: rgba(0, 0, 0, 0.65);
+}
+#settings {
+  display: none;
+  z-index: 6;
+}
+
+#menu .title {
+  margin: 0;
+  font-size: clamp(18px, 6cqw, 54px);
+  text-shadow: 0 0.3cqw 1cqw rgba(0, 0, 0, 0.6);
+}
+#menuLogo {
+  display: none;
+  max-height: 15cqw;
+  max-width: 55cqw;
+}
+.hint {
+  margin: 0;
+  font-size: clamp(11px, 1.9cqw, 18px);
+  opacity: 0.9;
+}
+.hint.dark {
+  color: #444;
+  opacity: 1;
+}
+
+.btn {
+  font-family: inherit;
+  font-size: clamp(13px, 2.4cqw, 24px);
+  font-weight: bold;
+  padding: 0.6em 1.6em;
+  border-radius: 0.6em;
+  border: 2px solid #fff;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn.primary {
+  background: #2e7d32;
+}
+.btn.small {
+  font-size: clamp(12px, 2cqw, 20px);
+  padding: 0.4em 1em;
+}
+.btn:active {
+  filter: brightness(0.85);
+}
+
+/* ---------- PANEL PENGATURAN ---------- */
+.panel {
+  background: rgba(255, 255, 255, 0.96);
+  color: #222;
+  border-radius: 1.6cqw;
+  padding: 2cqw 3cqw;
+  width: min(72cqw, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  text-align: left;
+  font-size: clamp(12px, 2.1cqw, 20px);
+}
+.panel h2 {
+  margin: 0 0 1cqw;
+  font-size: 1.3em;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+  margin: 1cqw 0;
+}
+.row.buttons {
+  justify-content: flex-end;
+  margin-top: 1.6cqw;
+}
+.panel .btn {
+  border-color: #2e7d32;
+  color: #2e7d32;
+  background: #fff;
+}
+.panel .btn.primary {
+  background: #2e7d32;
+  color: #fff;
+}
+.panel input[type="checkbox"] {
+  width: 1.6em;
+  height: 1.6em;
+  accent-color: #2e7d32;
+}
+.panel input[type="range"] {
+  width: 45%;
+  accent-color: #2e7d32;
+}
+
+/* layar game kecil (HP portrait): sembunyikan elemen pelengkap */
+@container (max-width: 420px) {
+  #menuLogo { display: none !important; }
+  #menu .hint,
+  .panel .hint { display: none; }
 }
 
 /* ---------- MODE FULLSCREEN ---------- */
@@ -48,15 +216,26 @@ canvas {
   height: 100vh;
   background: #000;
 }
-
-#wrap:fullscreen canvas {
+#wrap:fullscreen #stage {
   width: min(100vw, calc(100vh * 16 / 9));
-  height: min(100vh, calc(100vw * 9 / 16));
   max-width: none;
+}
+#wrap:fullscreen canvas {
   border: none;
 }
-
-/* sembunyikan tombol nunduk saat fullscreen */
+/* tombol guling disembunyikan saat fullscreen di laptop... */
 #wrap:fullscreen #duckBtn {
   display: none;
+}
+/* ...tapi tetap muncul melayang di layar sentuh */
+@media (pointer: coarse) {
+  #wrap:fullscreen #duckBtn {
+    display: block;
+    position: absolute;
+    right: 3vw;
+    bottom: 5vh;
+    margin: 0;
+    opacity: 0.65;
+    z-index: 10;
+  }
 }
