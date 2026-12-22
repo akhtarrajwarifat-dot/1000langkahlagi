@@ -643,8 +643,9 @@ const menuEl = document.getElementById("menu");
 const menuHiEl = document.getElementById("menuHi");
 const settingsEl = document.getElementById("settings");
 const gearBtn = document.getElementById("gearBtn");
+const gearImg = document.getElementById("gearImg");
 const playBtn = document.getElementById("playBtn");
-const menuSettingsBtn = document.getElementById("menuSettingsBtn");
+const startImg = document.getElementById("startImg");
 const closeSettingsBtn = document.getElementById("closeSettingsBtn");
 const toMenuBtn = document.getElementById("toMenuBtn");
 const setFsBtn = document.getElementById("setFsBtn");
@@ -653,14 +654,41 @@ const musicToggle = document.getElementById("musicToggle");
 const musicVolEl = document.getElementById("musicVol");
 const menuLogo = document.getElementById("menuLogo");
 
-// logo di menu: coba logo.png, lalu logo.png.png, kalau tidak ada tetap tersembunyi
-let logoTries = 0;
-menuLogo.addEventListener("load", () => (menuLogo.style.display = "block"));
-menuLogo.addEventListener("error", () => {
-  if (logoTries++ === 0) menuLogo.src = "assets/logo.png.png";
-  else menuLogo.style.display = "none";
+// memuat gambar dengan beberapa kemungkinan nama file (misalnya .png atau .png.png)
+function loadFirst(urls, onOk) {
+  let i = 0;
+  const probe = new Image();
+  probe.onload = () => onOk(urls[i]);
+  probe.onerror = () => {
+    if (++i < urls.length) probe.src = urls[i];
+  };
+  probe.src = urls[0];
+}
+
+loadFirst(["assets/logo.png", "assets/logo.png.png"], (u) => {
+  menuLogo.src = u;
+  menuLogo.style.display = "block";
 });
-menuLogo.src = "assets/logo.png";
+loadFirst(["assets/btn_start.png", "assets/btn_start.png.png"], (u) => {
+  startImg.src = u;
+  playBtn.classList.add("has-img");
+});
+loadFirst(["assets/btn_gear.png", "assets/btn_gear.png.png"], (u) => {
+  gearImg.src = u;
+  gearBtn.classList.add("has-img");
+});
+loadFirst(
+  [
+    "assets/menu_bg.jpg",
+    "assets/menu_bg.jpg.jpg",
+    "assets/menu_bg.jpeg",
+    "assets/menu_bg.png",
+    "assets/menu_bg.png.png",
+  ],
+  (u) => {
+    menuEl.style.backgroundImage = `url("${u}")`;
+  }
+);
 
 function openSettings() {
   interacted = true;
@@ -690,7 +718,6 @@ press(playBtn, () => {
   interacted = true;
   resetGame();
 });
-press(menuSettingsBtn, openSettings);
 press(closeSettingsBtn, closeSettings);
 press(toMenuBtn, goMenu);
 press(setFsBtn, toggleFullscreen);
@@ -748,7 +775,7 @@ resetHiBtn.addEventListener("click", () => {
 // sinkronkan tampilan menu/pengaturan dengan kondisi game
 let lastHi = -1;
 function syncUI() {
-  menuEl.style.display = state === "ready" && !settingsOpen ? "flex" : "none";
+  menuEl.style.display = state === "ready" && !settingsOpen ? "block" : "none";
   settingsEl.style.display = settingsOpen ? "flex" : "none";
   toMenuBtn.style.display = state === "ready" ? "none" : "";
   if (highScore !== lastHi) {
@@ -756,7 +783,6 @@ function syncUI() {
     menuHiEl.textContent = "Skor tertinggi: " + String(highScore).padStart(5, "0");
   }
 }
-
 // ---------- LOOP (selalu di paling bawah) ----------
 let lastTime = performance.now();
 
