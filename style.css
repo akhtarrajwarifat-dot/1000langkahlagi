@@ -82,8 +82,23 @@ canvas {
   touch-action: manipulation;
 }
 #gearBtn:active {
-  background: rgba(0, 0, 0, 0.7);
+  transform: scale(0.92);
 }
+#gearBtn img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0.3cqw 0.6cqw rgba(0, 0, 0, 0.45));
+}
+/* kalau gambar roda gigi berhasil dimuat, pakai gambar itu */
+#gearBtn.has-img {
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+#gearBtn.has-img img { display: block; }
+#gearBtn.has-img .glyph { display: none; }
 
 /* ---------- LAPISAN MENU & PENGATURAN ---------- */
 .overlay {
@@ -103,33 +118,92 @@ canvas {
   overflow: hidden;
 }
 .overlay.dark {
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.6);
 }
 #settings {
   display: none;
   z-index: 6;
 }
 
-#menu .title {
-  margin: 0;
-  font-size: clamp(18px, 6cqw, 54px);
-  text-shadow: 0 0.3cqw 1cqw rgba(0, 0, 0, 0.6);
+/* ---------- MENU AWAL ---------- */
+#menu {
+  padding: 0;
+  /* cadangan kalau menu_bg.jpg belum ada; gambar aslinya dipasang lewat JS */
+  background: linear-gradient(#9fd8f5, #5aa96b) center / cover no-repeat;
+}
+/* bayangan tipis di sisi kanan supaya tulisan tetap terbaca */
+#menu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to left, rgba(10, 30, 15, 0.5), rgba(10, 30, 15, 0) 60%);
+  pointer-events: none;
+}
+.menu-col {
+  position: absolute;
+  right: 4cqw;
+  top: 3.5cqw;
+  bottom: 4cqw;
+  width: 36cqw;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.menu-top,
+.menu-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(4px, 1.4cqw, 12px);
 }
 #menuLogo {
   display: none;
-  max-height: 15cqw;
-  max-width: 55cqw;
+  max-height: 18cqw;
+  max-width: 28cqw;
+  filter: drop-shadow(0 0.3cqw 0.8cqw rgba(0, 0, 0, 0.45));
 }
+#menu .title {
+  margin: 0;
+  font-size: clamp(18px, 5cqw, 46px);
+  text-shadow: 0 0.3cqw 1cqw rgba(0, 0, 0, 0.7);
+}
+/* kalau logo berhasil dimuat, judul teks tidak perlu */
+#menuLogo[src] + .title { display: none; }
+
 .hint {
   margin: 0;
   font-size: clamp(11px, 1.9cqw, 18px);
-  opacity: 0.9;
-}
-.hint.dark {
-  color: #444;
-  opacity: 1;
+  opacity: 0.95;
+  text-shadow: 0 0.2cqw 0.6cqw rgba(0, 0, 0, 0.7);
 }
 
+/* tombol START */
+#playBtn img {
+  display: none;
+  width: 28cqw;
+  height: auto;
+  filter: drop-shadow(0 0.5cqw 1cqw rgba(0, 0, 0, 0.45));
+}
+#playBtn.has-img {
+  background: none;
+  border: 0;
+  padding: 0;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+#playBtn.has-img img { display: block; }
+#playBtn.has-img .glyph { display: none; }
+#playBtn.has-img:active {
+  animation: none;
+  transform: scale(0.95);
+}
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+/* tombol teks cadangan */
 .btn {
   font-family: inherit;
   font-size: clamp(13px, 2.4cqw, 24px);
@@ -142,22 +216,21 @@ canvas {
   cursor: pointer;
   touch-action: manipulation;
 }
-.btn.primary {
-  background: #2e7d32;
-}
+.btn.primary { background: #2e7d32; }
 .btn.small {
   font-size: clamp(12px, 2cqw, 20px);
   padding: 0.4em 1em;
 }
-.btn:active {
-  filter: brightness(0.85);
-}
+.btn:active { filter: brightness(0.85); }
 
-/* ---------- PANEL PENGATURAN ---------- */
+/* ---------- PANEL PENGATURAN (hijau & emas) ---------- */
 .panel {
-  background: rgba(255, 255, 255, 0.96);
-  color: #222;
-  border-radius: 1.6cqw;
+  background: linear-gradient(#3f9e57, #2a7a42);
+  color: #fff8e1;
+  border: 0.5cqw solid #e0b04c;
+  border-radius: 1.8cqw;
+  box-shadow: 0 0 0 0.3cqw #8a5a1d, 0 1cqw 3cqw rgba(0, 0, 0, 0.5),
+    inset 0 0 0 0.3cqw rgba(255, 255, 255, 0.25);
   padding: 2cqw 3cqw;
   width: min(72cqw, 100%);
   max-height: 100%;
@@ -169,6 +242,13 @@ canvas {
 .panel h2 {
   margin: 0 0 1cqw;
   font-size: 1.3em;
+  color: #ffe08a;
+  text-shadow: 0 0.2cqw 0.4cqw rgba(0, 0, 0, 0.4);
+}
+.panel .hint {
+  color: #e8f5e9;
+  opacity: 1;
+  text-shadow: none;
 }
 .row {
   display: flex;
@@ -182,28 +262,29 @@ canvas {
   margin-top: 1.6cqw;
 }
 .panel .btn {
-  border-color: #2e7d32;
-  color: #2e7d32;
-  background: #fff;
+  border-color: #8a5a1d;
+  background: linear-gradient(#fff3c4, #f0c14b);
+  color: #5a3a0a;
 }
 .panel .btn.primary {
-  background: #2e7d32;
-  color: #fff;
+  background: linear-gradient(#5fc16f, #2e7d32);
+  border-color: #e0b04c;
+  color: #fff8e1;
 }
 .panel input[type="checkbox"] {
   width: 1.6em;
   height: 1.6em;
-  accent-color: #2e7d32;
+  accent-color: #f0c14b;
 }
 .panel input[type="range"] {
   width: 45%;
-  accent-color: #2e7d32;
+  accent-color: #f0c14b;
 }
 
-/* layar game kecil (HP portrait): sembunyikan elemen pelengkap */
-@container (max-width: 420px) {
-  #menuLogo { display: none !important; }
-  #menu .hint,
+/* layar game kecil (HP portrait) */
+@container (max-width: 520px) {
+  .menu-col { width: 48cqw; }
+  #menu .hint:not(#menuHi),
   .panel .hint { display: none; }
 }
 
