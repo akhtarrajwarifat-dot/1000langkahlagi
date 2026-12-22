@@ -3,15 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Dino Custom</title>
+  <title>1000 Langkah Lagi</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <h1>Lari & Lompat</h1>
+  <p id="rotateTip">Putar HP ke mode landscape untuk pengalaman terbaik</p>
 
   <div id="wrap">
-    <canvas id="game" width="800" height="450"></canvas>
-   <button id="duckBtn">⬇ Guling</button>
+    <div id="stage">
+      <canvas id="game" width="800" height="450"></canvas>
+
+      <button id="gearBtn" aria-label="Pengaturan">⚙︎</button>
+
+      <!-- MENU AWAL -->
+      <div id="menu" class="overlay">
+        <img id="menuLogo" alt="Logo 1000 Langkah Lagi" />
+        <h2 class="title">1000 Langkah Lagi</h2>
+        <button id="playBtn" class="btn primary">▶ MULAI</button>
+        <button id="menuSettingsBtn" class="btn">⚙︎ Pengaturan</button>
+        <p class="hint">Lompat: Spasi / ↑ / X &nbsp;•&nbsp; Guling: ↓ / O</p>
+        <p class="hint" id="menuHi">Skor tertinggi: 00000</p>
+      </div>
+
+      <!-- PENGATURAN -->
+      <div id="settings" class="overlay dark">
+        <div class="panel">
+          <h2>Pengaturan</h2>
+          <div class="row">
+            <label for="musicToggle">Musik</label>
+            <input type="checkbox" id="musicToggle" />
+          </div>
+          <div class="row">
+            <label for="musicVol">Volume musik</label>
+            <input type="range" id="musicVol" min="0" max="100" step="5" />
+          </div>
+          <div class="row">
+            <span>Layar penuh</span>
+            <button id="setFsBtn" class="btn small">⛶ Buka / tutup</button>
+          </div>
+          <div class="row">
+            <span>Skor tertinggi</span>
+            <button id="resetHiBtn" class="btn small">Reset</button>
+          </div>
+          <p class="hint dark">
+            Lompat: Spasi / ↑ / X (gamepad) / tap layar<br />
+            Guling: ↓ / O (gamepad) / tombol Guling
+          </p>
+          <div class="row buttons">
+            <button id="toMenuBtn" class="btn small">Menu utama</button>
+            <button id="closeSettingsBtn" class="btn primary small">Tutup</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button id="duckBtn">⬇ Guling</button>
   </div>
 
   <button id="fsBtn">⛶ Fullscreen (F)</button>
