@@ -50,14 +50,18 @@ const RUN_ANIM = 0.025;     // makin besar, ayunan kaki makin cepat
 // Skala tiap set gambar (tiap sheet dibuat terpisah, jadi ukuran karakternya bisa beda)
 const SET_SCALE = { run: 1, jump: 1, roll: 1.45, dead: 1 };
 
-// Guling (tekan ↓ sekali)
+// Guling (tekan ↓ / ▼ sekali)
 const ROLL_FPS = 12;     // kecepatan animasi guling (makin kecil = guling makin lama)
 const ROLL_LOW_FROM = 1; // hitbox rendah mulai frame guling ke-2 ...
 const ROLL_LOW_TO = 5;   // ... sampai frame ke-6 (hitungan dari 0)
 const ROLL_TICKS = (PLAYER_SETS.roll * 60) / ROLL_FPS;
 
-// Musik: pengali volume sesuai kondisi game
-const MUSIC_MULT = { ready: 0.6, playing: 1, over: 0.3 };
+// Audio
+const GAME_MUSIC_OVER_MULT = 0.3; // volume musik main saat game over
+const MENU_FALLBACK_MULT = 0.6;   // kalau musik menu tidak ada, musik main dipakai dengan volume ini
+const SFX_FILES = { jump: "sfx_jump", roll: "sfx_roll", step: "sfx_step", hit: "sfx_hit", click: "sfx_click" };
+// volume dasar tiap efek (0 sampai 1): kecilkan angka kalau satu efek terlalu keras
+const SFX_BASE_VOL = { jump: 0.8, roll: 0.8, step: 0.5, hit: 1, click: 0.6 };
 
 // Background & gedung
 const BG_SPEED = 0.1;       // kecepatan background
@@ -90,7 +94,7 @@ const BUILDINGS = [
   { key: "building3", h: BUILDING_H },
 ];
 
-// ---------- ASSET ----------
+// ---------- ASSET GAMBAR ----------
 const PLAYER_FRAMES = [];
 for (const [k, n] of Object.entries(PLAYER_SETS)) {
   for (let i = 1; i <= n; i++) PLAYER_FRAMES.push(k + i);
@@ -123,6 +127,7 @@ NAMES.forEach((n) => (IMG[n] = loadImg(n)));
 
 const ok = (img) => img && img.complete && img.naturalWidth > 0;
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 function sprite(name, cx, bottom, h, fb) {
   const img = IMG[name];
@@ -163,7 +168,7 @@ function tileRow(name, y, h, scroll, mirror) {
 // ready = layar menu awal | playing = main | over = game over
 let state = "ready";
 let settingsOpen = false; // panel pengaturan terbuka (game berhenti sementara kalau sedang main)
-let interacted = false;   // pemain sudah menyentuh/menekan sesuatu (syarat browser untuk memutar musik)
+let exitOpen = false;     // dialog "Yakin mau keluar dari game?" terbuka
 
 let score = 0;
 let speed = 6;
@@ -186,6 +191,7 @@ let landT = 0;          // sisa waktu pose mendarat
 let deadT = 0;          // lama sejak game over
 let rollT = -1;         // lama berguling (-1 = sedang tidak berguling)
 let rollQueued = false; // ↓ ditekan di udara: jatuh cepat lalu berguling saat mendarat
+let lastStepIdx = -1;   // frame lari terakhir (untuk memicu suara langkah)
 
 const player = {
   x: PCX - STAND.w / 2, y: GROUND_Y - STAND.h, w: STAND.w, h: STAND.h,
@@ -206,6 +212,7 @@ function resetGame() {
   deadT = 0;
   rollT = -1;
   rollQueued = false;
+  lastStepIdx = -1;
   player.w = STAND.w;
   player.h = STAND.h;
   player.y = GROUND_Y - player.h;
@@ -216,8 +223,8 @@ function resetGame() {
 }
 
 function jump() {
-  interacted = true;
-  if (settingsOpen) return;
+  ensureAudio();
+  if (settingsOpen || exitOpen) return;
   if (state !== "playing") {
     // tunggu animasi tersandung sebentar supaya tidak langsung restart tanpa sengaja
     if (state === "over" && deadT < 30) return;
@@ -230,24 +237,31 @@ function jump() {
     airT = 0;
     landT = 0;
     rollT = -1; // lompat membatalkan guling
+    playSfx("jump");
   }
 }
 
+function startRoll() {
+  rollT = 0;
+  playSfx("roll");
+}
+
 function duck() {
-  interacted = true;
-  if (settingsOpen || state !== "playing") return;
+  ensureAudio();
+  if (settingsOpen || exitOpen || state !== "playing") return;
   if (player.onGround) {
-    if (rollT < 0) rollT = 0; // mulai berguling
+    if (rollT < 0) startRoll();
   } else {
     rollQueued = true; // di udara: jatuh cepat, lalu langsung berguling saat mendarat
   }
 }
 
-window.addEventListener("pointerdown", () => (interacted = true), { passive: true });
-window.addEventListener("keydown", () => (interacted = true));
-
 document.addEventListener("keydown", (e) => {
-  // saat pengaturan terbuka, tombol game tidak aktif (Esc menutup panel)
+  // saat dialog keluar atau pengaturan terbuka, tombol game tidak aktif (Esc menutupnya)
+  if (exitOpen) {
+    if (e.code === "Escape") closeExit();
+    return;
+  }
   if (settingsOpen) {
     if (e.code === "Escape") closeSettings();
     return;
@@ -262,12 +276,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 canvas.addEventListener("pointerdown", jump);
-
-const duckBtn = document.getElementById("duckBtn");
-duckBtn.addEventListener("pointerdown", (e) => {
-  e.preventDefault();
-  duck();
-});
 
 // ---------- OBSTACLE ----------
 function spawnObstacle() {
@@ -370,10 +378,11 @@ function update(dt) {
     if (!player.onGround) {
       if (rollQueued) {
         rollQueued = false;
-        rollT = 0; // langsung berguling saat mendarat
         landT = 0;
+        startRoll(); // langsung berguling saat mendarat
       } else {
         landT = 7; // pose mendarat sebentar
+        playSfx("step", 1.2, 0.85);
       }
     }
     player.onGround = true;
@@ -382,6 +391,17 @@ function update(dt) {
   if (!player.onGround) airT += dt;
   if (landT > 0) landT -= dt;
   if (player.onGround) runPhase += dt * speed * RUN_ANIM;
+
+  // suara langkah kaki: dua kali per siklus lari (saat kaki menyentuh tanah)
+  if (player.onGround && rollT < 0) {
+    const idx = Math.floor(runPhase) % PLAYER_SETS.run;
+    if (idx !== lastStepIdx) {
+      lastStepIdx = idx;
+      if (idx === 0 || idx === PLAYER_SETS.run / 2) {
+        playSfx("step", 1, 0.95 + Math.random() * 0.1);
+      }
+    }
+  }
 
   // munculkan obstacle
   distSinceSpawn += speed * dt;
@@ -397,6 +417,7 @@ function update(dt) {
 
   for (const o of obstacles) {
     if (hit(player, o)) {
+      playSfx("hit");
       state = "over";
       deadT = 0;
       rollT = -1;
@@ -590,69 +611,175 @@ function pollGamepad() {
   padStartHeld = startNow;
 }
 
-// ---------- MUSIK ----------
-const music = new Audio("assets/music.mp3");
-music.loop = true;
-music.preload = "auto";
-
-// kalau file ternyata bernama music.mp3.mp3, coba itu; kalau tetap gagal, musik dilewati
-let musicRetried = false;
-let musicBroken = false;
-music.addEventListener("error", () => {
-  if (!musicRetried) {
-    musicRetried = true;
-    music.src = "assets/music.mp3.mp3";
-  } else {
-    musicBroken = true;
-  }
-});
-
+// ---------- PREFERENSI AUDIO ----------
 let musicOn = true;
 let userVol = 0.5;
+let sfxOn = true;
+let sfxVol = 0.8;
 try {
   musicOn = localStorage.getItem("dinoMusic") !== "0";
-  const v = localStorage.getItem("dinoVol");
-  if (v !== null && !isNaN(Number(v))) userVol = Math.max(0, Math.min(1, Number(v)));
+  sfxOn = localStorage.getItem("dinoSfx") !== "0";
+  const mv = localStorage.getItem("dinoVol");
+  if (mv !== null && !isNaN(Number(mv))) userVol = clamp01(Number(mv));
+  const sv = localStorage.getItem("dinoSfxVol");
+  if (sv !== null && !isNaN(Number(sv))) sfxVol = clamp01(Number(sv));
 } catch (e) {}
 
-let musicVol = 0;
-let musicTry = 0;
+function savePrefs() {
+  try {
+    localStorage.setItem("dinoMusic", musicOn ? "1" : "0");
+    localStorage.setItem("dinoSfx", sfxOn ? "1" : "0");
+    localStorage.setItem("dinoVol", String(userVol));
+    localStorage.setItem("dinoSfxVol", String(sfxVol));
+  } catch (e) {}
+}
 
-function updateMusic(dt) {
-  if (musicBroken) return;
-  const wantPlay = interacted && musicOn;
-  const target = wantPlay ? userVol * (MUSIC_MULT[state] || 1) : 0;
+// ---------- EFEK SUARA (Web Audio API: respons cepat tanpa jeda) ----------
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let actx = null;
+const SFX = {};
 
-  // naik/turun volume secara halus
-  musicVol += (target - musicVol) * Math.min(1, 0.08 * dt);
-  music.volume = Math.max(0, Math.min(1, musicVol));
+function decode(data) {
+  return new Promise((resolve, reject) => {
+    const p = actx.decodeAudioData(data, resolve, reject);
+    if (p && p.catch) p.catch(reject);
+  });
+}
 
-  if (wantPlay && music.paused) {
-    musicTry -= dt;
-    if (musicTry <= 0) {
-      musicTry = 30; // kalau diblokir browser, coba lagi tiap setengah detik
-      music.play().catch(() => {});
-    }
-  } else if (!wantPlay && !music.paused && musicVol < 0.01) {
-    music.pause();
+async function loadSfx(name, base) {
+  const urls = [
+    `assets/${base}.mp3`, `assets/${base}.mp3.mp3`,
+    `assets/${base}.wav`, `assets/${base}.wav.wav`,
+  ];
+  for (const url of urls) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      SFX[name] = await decode(await r.arrayBuffer());
+      return;
+    } catch (e) {}
   }
 }
 
-// ---------- MENU & PENGATURAN ----------
+// browser baru mengizinkan suara setelah pemain menyentuh/menekan sesuatu
+function ensureAudio() {
+  if (!AudioCtx) return;
+  if (!actx) {
+    try { actx = new AudioCtx(); } catch (e) { actx = null; return; }
+    Object.entries(SFX_FILES).forEach(([n, b]) => loadSfx(n, b));
+  }
+  if (actx.state === "suspended") actx.resume().catch(() => {});
+}
+
+function playSfx(name, vol = 1, rate = 1) {
+  if (!sfxOn || !actx || !SFX[name]) return;
+  const src = actx.createBufferSource();
+  src.buffer = SFX[name];
+  src.playbackRate.value = rate;
+  const g = actx.createGain();
+  g.gain.value = (SFX_BASE_VOL[name] || 1) * sfxVol * vol;
+  src.connect(g);
+  g.connect(actx.destination);
+  src.start();
+}
+
+// ---------- MUSIK (menu & main, berpindah halus) ----------
+function makeTrack(urls) {
+  const t = { el: new Audio(), vol: 0, tryT: 0, broken: false, i: 0 };
+  t.el.loop = true;
+  t.el.preload = "auto";
+  t.el.addEventListener("error", () => {
+    if (++t.i < urls.length) t.el.src = urls[t.i];
+    else t.broken = true;
+  });
+  t.el.src = urls[0];
+  return t;
+}
+
+const menuTrack = makeTrack(["assets/music_menu.mp3", "assets/music_menu.mp3.mp3"]);
+const gameTrack = makeTrack([
+  "assets/music_game.mp3", "assets/music_game.mp3.mp3",
+  "assets/music.mp3", "assets/music.mp3.mp3", // musik lama sebagai cadangan
+]);
+
+function driveTrack(t, target, dt) {
+  if (t.broken) return;
+  if (t.el.paused) t.vol = 0; // mulai dari senyap, lalu naik pelan
+  t.vol += (target - t.vol) * Math.min(1, 0.08 * dt);
+  t.el.volume = clamp01(t.vol);
+
+  if (target > 0) {
+    if (t.el.paused) {
+      t.tryT -= dt;
+      if (t.tryT <= 0) {
+        t.tryT = 30; // kalau diblokir browser, coba lagi tiap setengah detik
+        t.el.play().catch(() => {});
+      }
+    }
+  } else if (!t.el.paused && t.vol < 0.01) {
+    t.el.pause();
+  }
+}
+
+function updateMusic(dt) {
+  const base = musicOn ? userVol : 0;
+  let menuT = 0;
+  let gameT = 0;
+  if (state === "ready") {
+    if (!menuTrack.broken) menuT = base;
+    else gameT = base * MENU_FALLBACK_MULT;
+  } else {
+    gameT = base * (state === "over" ? GAME_MUSIC_OVER_MULT : 1);
+  }
+  driveTrack(menuTrack, menuT, dt);
+  driveTrack(gameTrack, gameT, dt);
+}
+
+// iPhone hanya mengizinkan play() langsung di dalam sentuhan pemain
+function kickMusic() {
+  if (!musicOn) return;
+  const t = state === "ready" && !menuTrack.broken ? menuTrack : gameTrack;
+  if (!t.broken && t.el.paused) t.el.play().catch(() => {});
+}
+
+function onInteract() {
+  ensureAudio();
+  kickMusic();
+}
+["pointerdown", "pointerup", "touchend", "click", "keydown"].forEach((ev) =>
+  window.addEventListener(ev, onInteract, { passive: true })
+);
+
+// ---------- MENU, PENGATURAN & TOMBOL SENTUH ----------
+const stageEl = document.getElementById("stage");
 const menuEl = document.getElementById("menu");
-const menuHiEl = document.getElementById("menuHi");
 const settingsEl = document.getElementById("settings");
+const exitEl = document.getElementById("exitDlg");
+const toastEl = document.getElementById("toast");
 const gearBtn = document.getElementById("gearBtn");
 const gearImg = document.getElementById("gearImg");
 const playBtn = document.getElementById("playBtn");
 const startImg = document.getElementById("startImg");
+const menuLogo = document.getElementById("menuLogo");
+const menuInfo = document.getElementById("menuInfo");
 const closeSettingsBtn = document.getElementById("closeSettingsBtn");
 const toMenuBtn = document.getElementById("toMenuBtn");
 const setFsBtn = document.getElementById("setFsBtn");
 const resetHiBtn = document.getElementById("resetHiBtn");
 const musicToggle = document.getElementById("musicToggle");
 const musicVolEl = document.getElementById("musicVol");
-const menuLogo = document.getElementById("menuLogo");
+const sfxToggle = document.getElementById("sfxToggle");
+const sfxVolEl = document.getElementById("sfxVol");
+const tJump = document.getElementById("tJump");
+const tRoll = document.getElementById("tRoll");
+const upImg = document.getElementById("upImg");
+const downImg = document.getElementById("downImg");
+const dlgCard = document.getElementById("dlgCard");
+const dlgImg = document.getElementById("dlgImg");
+const yesBtn = document.getElementById("yesBtn");
+const noBtn = document.getElementById("noBtn");
+const yesImg = document.getElementById("yesImg");
+const noImg = document.getElementById("noImg");
 
 // memuat gambar dengan beberapa kemungkinan nama file (misalnya .png atau .png.png)
 function loadFirst(urls, onOk) {
@@ -677,6 +804,30 @@ loadFirst(["assets/btn_gear.png", "assets/btn_gear.png.png"], (u) => {
   gearImg.src = u;
   gearBtn.classList.add("has-img");
 });
+loadFirst(["assets/btn_up.png", "assets/btn_up.png.png"], (u) => {
+  upImg.src = u;
+  tJump.classList.add("has-img");
+});
+loadFirst(["assets/btn_down.png", "assets/btn_down.png.png"], (u) => {
+  downImg.src = u;
+  tRoll.classList.add("has-img");
+});
+loadFirst(["assets/dialog_exit.png", "assets/dialog_exit.png.png"], (u) => {
+  dlgImg.src = u;
+  dlgCard.classList.add("has-img");
+});
+loadFirst(["assets/btn_yes.png", "assets/btn_yes.png.png"], (u) => {
+  yesImg.src = u;
+  yesBtn.classList.add("has-img");
+});
+loadFirst(["assets/btn_no.png", "assets/btn_no.png.png"], (u) => {
+  noImg.src = u;
+  noBtn.classList.add("has-img");
+});
+loadFirst(["assets/menu_info.png", "assets/menu_info.png.png"], (u) => {
+  menuInfo.src = u;
+  menuInfo.style.display = "block";
+});
 loadFirst(
   [
     "assets/menu_bg.jpg",
@@ -691,13 +842,14 @@ loadFirst(
 );
 
 function openSettings() {
-  interacted = true;
+  ensureAudio();
   settingsOpen = true;
 }
 function closeSettings() {
   settingsOpen = false;
 }
 function toggleSettings() {
+  if (exitOpen) return;
   if (settingsOpen) closeSettings();
   else openSettings();
 }
@@ -705,48 +857,67 @@ function goMenu() {
   resetGame();
   state = "ready";
   settingsOpen = false;
+  exitOpen = false;
 }
 
 function press(btn, fn) {
   btn.addEventListener("click", () => {
+    ensureAudio();
+    playSfx("click");
     fn();
     btn.blur();
   });
 }
 press(gearBtn, toggleSettings);
-press(playBtn, () => {
-  interacted = true;
-  resetGame();
-});
+press(playBtn, resetGame);
 press(closeSettingsBtn, closeSettings);
 press(toMenuBtn, goMenu);
 press(setFsBtn, toggleFullscreen);
 
-// musik: saklar, volume, dan tombol M
+// tombol sentuh ▲ ▼ (hanya tampil di HP/tablet lewat CSS)
+[[tJump, jump], [tRoll, duck]].forEach(([btn, fn]) => {
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    fn();
+  });
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+});
+// cadangan: perangkat yang disentuh walau bukan layar sentuh utama
+window.addEventListener(
+  "touchstart",
+  () => document.body.classList.add("is-touch"),
+  { once: true, passive: true }
+);
+
+// pengaturan musik & efek suara
 musicToggle.checked = musicOn;
 musicVolEl.value = String(Math.round(userVol * 100));
+sfxToggle.checked = sfxOn;
+sfxVolEl.value = String(Math.round(sfxVol * 100));
 
-function saveMusicPrefs() {
-  try {
-    localStorage.setItem("dinoMusic", musicOn ? "1" : "0");
-    localStorage.setItem("dinoVol", String(userVol));
-  } catch (e) {}
-}
 musicToggle.addEventListener("change", () => {
   musicOn = musicToggle.checked;
-  interacted = true;
-  saveMusicPrefs();
+  savePrefs();
 });
 musicVolEl.addEventListener("input", () => {
   userVol = Number(musicVolEl.value) / 100;
-  interacted = true;
-  saveMusicPrefs();
+  savePrefs();
 });
+sfxToggle.addEventListener("change", () => {
+  sfxOn = sfxToggle.checked;
+  savePrefs();
+});
+sfxVolEl.addEventListener("input", () => {
+  sfxVol = Number(sfxVolEl.value) / 100;
+  savePrefs();
+});
+sfxVolEl.addEventListener("change", () => playSfx("jump")); // contoh suara saat geseran dilepas
+
 document.addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.repeat) {
     musicOn = !musicOn;
     musicToggle.checked = musicOn;
-    saveMusicPrefs();
+    savePrefs();
   }
 });
 
@@ -772,17 +943,87 @@ resetHiBtn.addEventListener("click", () => {
   resetHiBtn.blur();
 });
 
-// sinkronkan tampilan menu/pengaturan dengan kondisi game
-let lastHi = -1;
+// sinkronkan tampilan menu/pengaturan/dialog dengan kondisi game
 function syncUI() {
+  stageEl.dataset.state = state;
+  stageEl.dataset.exit = exitOpen ? "1" : "0";
   menuEl.style.display = state === "ready" && !settingsOpen ? "block" : "none";
   settingsEl.style.display = settingsOpen ? "flex" : "none";
+  exitEl.style.display = exitOpen ? "flex" : "none";
   toMenuBtn.style.display = state === "ready" ? "none" : "";
-  if (highScore !== lastHi) {
-    lastHi = highScore;
-    menuHiEl.textContent = "Skor tertinggi: " + String(highScore).padStart(5, "0");
+}
+
+// ---------- TOMBOL BACK (HP) & DIALOG KELUAR ----------
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.style.display = "none"), 3500);
+}
+
+function openExit() {
+  exitOpen = true;
+}
+function closeExit() {
+  exitOpen = false;
+}
+
+// halaman web tidak bisa memaksa menutup dirinya sendiri: kita lepas "penjaga" back,
+// coba menutup jendela, dan kalau gagal, back berikutnya keluar seperti biasa
+function confirmExit() {
+  exitOpen = false;
+  guardOn = false;
+  rearmAt = performance.now() + 1500;
+  showToast("Tekan tombol back sekali lagi untuk keluar");
+  try { history.back(); } catch (e) {}
+  setTimeout(() => {
+    try { window.close(); } catch (e) {}
+  }, 150);
+}
+
+press(yesBtn, confirmExit);
+press(noBtn, closeExit);
+
+// Trik riwayat browser: satu entri "penjaga" dipasang supaya tombol back
+// menembakkan event popstate (bisa kita tangani) dan tidak langsung keluar dari game.
+let guardOn = true;
+let guardPushed = false;
+let rearmAt = 0;
+
+function pushGuard() {
+  try {
+    history.pushState({ guard: 1 }, "");
+    guardPushed = true;
+  } catch (e) {}
+}
+
+// dipasang setelah pemain menyentuh/menekan sesuatu (syarat browser agar entri tidak dilewati)
+function onGuardEvent() {
+  if (!guardPushed) {
+    pushGuard();
+  } else if (!guardOn && performance.now() > rearmAt) {
+    guardOn = true; // pemain batal keluar: aktifkan penjaga lagi
+    pushGuard();
   }
 }
+["pointerup", "touchend", "click", "keydown"].forEach((ev) =>
+  window.addEventListener(ev, onGuardEvent, { passive: true })
+);
+
+function handleBack() {
+  if (exitOpen) { closeExit(); return; }        // dialog terbuka: back = batal keluar
+  if (settingsOpen) { closeSettings(); return; } // pengaturan terbuka: tutup dulu
+  if (state === "ready") { openExit(); return; } // di menu awal: tanya mau keluar
+  goMenu();                                      // saat main / game over: kembali ke menu awal
+}
+
+window.addEventListener("popstate", () => {
+  if (!guardOn) return;
+  pushGuard(); // pasang penjaga lagi supaya back berikutnya tetap tertangkap
+  handleBack();
+});
+
 // ---------- LOOP (selalu di paling bawah) ----------
 let lastTime = performance.now();
 
