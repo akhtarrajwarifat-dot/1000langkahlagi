@@ -11,13 +11,25 @@
   <p id="rotateTip">Putar HP ke mode landscape untuk pengalaman terbaik</p>
 
   <div id="wrap">
-    <div id="stage">
+    <div id="stage" data-state="ready" data-exit="0">
       <canvas id="game" width="800" height="450"></canvas>
 
       <button id="gearBtn" aria-label="Pengaturan">
         <span class="glyph">⚙︎</span>
         <img id="gearImg" alt="" />
       </button>
+
+      <!-- TOMBOL SENTUH (hanya muncul di HP/tablet saat bermain) -->
+      <div class="touch-controls">
+        <button id="tJump" class="tbtn" aria-label="Lompat">
+          <span class="glyph">▲</span>
+          <img id="upImg" alt="" />
+        </button>
+        <button id="tRoll" class="tbtn" aria-label="Guling">
+          <span class="glyph">▼</span>
+          <img id="downImg" alt="" />
+        </button>
+      </div>
 
       <!-- MENU AWAL -->
       <div id="menu" class="overlay">
@@ -31,8 +43,7 @@
               <span class="glyph">▶ MULAI</span>
               <img id="startImg" alt="" />
             </button>
-            <p class="hint">Lompat: Spasi / ↑ / X &nbsp;•&nbsp; Guling: ↓ / O</p>
-            <p class="hint" id="menuHi">Skor tertinggi: 00000</p>
+            <img id="menuInfo" alt="" />
           </div>
         </div>
       </div>
@@ -50,6 +61,14 @@
             <input type="range" id="musicVol" min="0" max="100" step="5" />
           </div>
           <div class="row">
+            <label for="sfxToggle">Efek suara</label>
+            <input type="checkbox" id="sfxToggle" />
+          </div>
+          <div class="row">
+            <label for="sfxVol">Volume efek</label>
+            <input type="range" id="sfxVol" min="0" max="100" step="5" />
+          </div>
+          <div class="row">
             <span>Layar penuh</span>
             <button id="setFsBtn" class="btn small">⛶ Buka / tutup</button>
           </div>
@@ -58,8 +77,8 @@
             <button id="resetHiBtn" class="btn small">Reset</button>
           </div>
           <p class="hint">
-            Lompat: Spasi / ↑ / X (gamepad) / tap layar<br />
-            Guling: ↓ / O (gamepad) / tombol Guling
+            Lompat: Spasi / ↑ / X (gamepad) / tombol ▲<br />
+            Guling: ↓ / O (gamepad) / tombol ▼
           </p>
           <div class="row buttons">
             <button id="toMenuBtn" class="btn small">Menu utama</button>
@@ -67,9 +86,27 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <button id="duckBtn">⬇ Guling</button>
+      <!-- DIALOG KELUAR (muncul saat tombol back ditekan di menu awal) -->
+      <div id="exitDlg" class="overlay dark">
+        <div id="dlgCard" class="dlg-card">
+          <img id="dlgImg" alt="" />
+          <p class="dlg-text">Yakin mau keluar dari game?</p>
+          <div class="dlg-btns">
+            <button id="yesBtn" class="dbtn yes" aria-label="Ya">
+              <span class="glyph">YA</span>
+              <img id="yesImg" alt="" />
+            </button>
+            <button id="noBtn" class="dbtn no" aria-label="Tidak">
+              <span class="glyph">TIDAK</span>
+              <img id="noImg" alt="" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast"></div>
+    </div>
   </div>
 
   <button id="fsBtn">⛶ Fullscreen (F)</button>
