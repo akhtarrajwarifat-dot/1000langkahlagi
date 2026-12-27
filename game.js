@@ -572,6 +572,8 @@ function toggleFullscreen() {
 }
 
 fsBtn.addEventListener("click", () => {
+  ensureAudio();
+  playSfx("click");
   toggleFullscreen();
   fsBtn.blur();
 });
@@ -860,6 +862,7 @@ function goMenu() {
   exitOpen = false;
 }
 
+// semua tombol menu memakai fungsi ini: berbunyi klik lalu menjalankan aksinya
 function press(btn, fn) {
   btn.addEventListener("click", () => {
     ensureAudio();
@@ -897,6 +900,7 @@ sfxVolEl.value = String(Math.round(sfxVol * 100));
 
 musicToggle.addEventListener("change", () => {
   musicOn = musicToggle.checked;
+  playSfx("click");
   savePrefs();
 });
 musicVolEl.addEventListener("input", () => {
@@ -905,6 +909,7 @@ musicVolEl.addEventListener("input", () => {
 });
 sfxToggle.addEventListener("change", () => {
   sfxOn = sfxToggle.checked;
+  playSfx("click"); // hanya berbunyi kalau efek suara sedang dinyalakan
   savePrefs();
 });
 sfxVolEl.addEventListener("input", () => {
@@ -925,6 +930,7 @@ document.addEventListener("keydown", (e) => {
 let resetArmed = false;
 let resetTimer = null;
 resetHiBtn.addEventListener("click", () => {
+  playSfx("click");
   clearTimeout(resetTimer);
   if (!resetArmed) {
     resetArmed = true;
