@@ -56,12 +56,30 @@ const ROLL_LOW_FROM = 1; // hitbox rendah mulai frame guling ke-2 ...
 const ROLL_LOW_TO = 5;   // ... sampai frame ke-6 (hitungan dari 0)
 const ROLL_TICKS = (PLAYER_SETS.roll * 60) / ROLL_FPS;
 
-// Audio
+// Pencapaian: suara berbunyi tiap kelipatan skor ini (pertama = "Wah, sudah seribu langkah")
+const MILESTONE_STEP = 1000;
+
+// ----- Audio -----
+// MUSIK: 1 = volume asli lagu (tidak dikecilkan). Atur lewat slider di Pengaturan.
+const MUSIC_GAIN = 1;
+// EFEK SUARA: pengali volume SEMUA efek (makin besar, efek makin keras)
+const SFX_BOOST = 2;
+// dorongan frekuensi tengah-atas (sekitar 3 kHz) dalam dB supaya efek "menembus" musik
+// di speaker HP/laptop. 0 = mati, makin besar makin tajam (batas yang enak: sekitar 9)
+const SFX_PRESENCE_DB = 6;
+const ROUTE_MUSIC = true;         // true = musik lewat mixer (volume iPhone jalan); false = cara lama
 const GAME_MUSIC_OVER_MULT = 0.3; // volume musik main saat game over
 const MENU_FALLBACK_MULT = 0.6;   // kalau musik menu tidak ada, musik main dipakai dengan volume ini
-const SFX_FILES = { jump: "sfx_jump", roll: "sfx_roll", step: "sfx_step", hit: "sfx_hit", click: "sfx_click" };
-// volume dasar tiap efek (0 sampai 1): kecilkan angka kalau satu efek terlalu keras
-const SFX_BASE_VOL = { jump: 0.8, roll: 0.8, step: 0.5, hit: 1, click: 0.6 };
+const SFX_FILES = {
+  jump: "sfx_jump", roll: "sfx_roll", step: "sfx_step", hit: "sfx_hit", click: "sfx_click",
+  seribu: "voice_1000", lagi: "voice_more",
+};
+// volume dasar tiap efek: naikkan kalau satu efek masih kurang terdengar
+const SFX_BASE_VOL = { jump: 1.2, roll: 1.2, step: 0.7, hit: 1.5, click: 2.2, seribu: 1.6, lagi: 1.6 };
+// DUCKING (musik mengecil sebentar saat efek berbunyi): sekarang DIMATIKAN supaya musik tidak dikecilkan.
+// Kalau suatu saat ingin menyalakannya untuk satu efek, isi seperti contoh ini:
+//   const SFX_DUCK = { hit: [0.5, 0.6] };  // [musik jadi 50%, selama 0,6 detik]
+const SFX_DUCK = {};
 
 // Background & gedung
 const BG_SPEED = 0.1;       // kecepatan background
@@ -174,6 +192,7 @@ let score = 0;
 let speed = 6;
 let frame = 0;
 let far = 0;
+let nextMilestone = MILESTONE_STEP; // skor berikutnya yang memicu suara pencapaian
 let highScore = 0;
 try { highScore = Number(localStorage.getItem("dinoHigh")) || 0; } catch (e) {}
 
@@ -203,6 +222,7 @@ function resetGame() {
   score = 0;
   speed = 6;
   frame = 0;
+  nextMilestone = MILESTONE_STEP;
   obstacles = [];
   distSinceSpawn = 0;
   nextGap = 400;
@@ -350,6 +370,12 @@ function update(dt) {
   frame += dt;
   speed = Math.min(14, 6 + score / 200);
   score += speed * 0.03 * dt;
+
+  // suara pencapaian: "Wah, sudah seribu langkah" di 1000, lalu "Yuk, tambah..." di 2000, 3000, dst
+  if (Math.floor(score) >= nextMilestone) {
+    playSfx(nextMilestone === MILESTONE_STEP ? "seribu" : "lagi");
+    nextMilestone += MILESTONE_STEP;
+  }
 
   // guling: berjalan sampai selesai, hitbox rendah hanya di bagian tengah
   if (rollT >= 0) {
@@ -636,9 +662,11 @@ function savePrefs() {
   } catch (e) {}
 }
 
-// ---------- EFEK SUARA (Web Audio API: respons cepat tanpa jeda) ----------
+// ---------- MIXER & EFEK SUARA (Web Audio API) ----------
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let actx = null;
+let sfxBus = null;   // jalur efek suara (dikuatkan + dorongan frekuensi + pembatas puncak)
+let musicBus = null; // jalur musik
 const SFX = {};
 
 function decode(data) {
@@ -663,31 +691,35 @@ async function loadSfx(name, base) {
   }
 }
 
-// browser baru mengizinkan suara setelah pemain menyentuh/menekan sesuatu
-function ensureAudio() {
-  if (!AudioCtx) return;
-  if (!actx) {
-    try { actx = new AudioCtx(); } catch (e) { actx = null; return; }
-    Object.entries(SFX_FILES).forEach(([n, b]) => loadSfx(n, b));
-  }
-  if (actx.state === "suspended") actx.resume().catch(() => {});
+// ducking (default mati karena SFX_DUCK kosong)
+let duckLevel = 1; // pengali volume musik saat ini (1 = normal)
+let duckDepth = 1;
+let duckUntil = 0;
+
+function duckMusic(depth, seconds) {
+  const now = performance.now();
+  duckDepth = now < duckUntil ? Math.min(duckDepth, depth) : depth;
+  duckUntil = Math.max(duckUntil, now + seconds * 1000);
 }
 
 function playSfx(name, vol = 1, rate = 1) {
-  if (!sfxOn || !actx || !SFX[name]) return;
+  if (!sfxOn || !actx || !sfxBus || !SFX[name]) return;
   const src = actx.createBufferSource();
   src.buffer = SFX[name];
   src.playbackRate.value = rate;
   const g = actx.createGain();
   g.gain.value = (SFX_BASE_VOL[name] || 1) * sfxVol * vol;
   src.connect(g);
-  g.connect(actx.destination);
+  g.connect(sfxBus);
   src.start();
+
+  const d = SFX_DUCK[name];
+  if (d) duckMusic(d[0], d[1] || SFX[name].duration + 0.25);
 }
 
 // ---------- MUSIK (menu & main, berpindah halus) ----------
 function makeTrack(urls) {
-  const t = { el: new Audio(), vol: 0, tryT: 0, broken: false, i: 0 };
+  const t = { el: new Audio(), vol: 0, tryT: 0, broken: false, i: 0, gain: null };
   t.el.loop = true;
   t.el.preload = "auto";
   t.el.addEventListener("error", () => {
@@ -704,11 +736,72 @@ const gameTrack = makeTrack([
   "assets/music.mp3", "assets/music.mp3.mp3", // musik lama sebagai cadangan
 ]);
 
+// sambungkan lagu ke mixer supaya volumenya bisa diatur (juga di iPhone)
+function connectTrack(t) {
+  if (!ROUTE_MUSIC || !actx || !musicBus || t.gain) return;
+  try {
+    const node = actx.createMediaElementSource(t.el);
+    t.gain = actx.createGain();
+    t.gain.gain.value = 0;
+    node.connect(t.gain);
+    t.gain.connect(musicBus);
+    t.el.volume = 1;
+  } catch (e) {
+    t.gain = null; // gagal: pakai cara lama (volume elemen audio)
+  }
+}
+
+// dibuat sekali saat halaman dibuka, supaya semua efek sudah siap sebelum tombol pertama ditekan
+function initAudio() {
+  if (!AudioCtx || actx) return;
+  try { actx = new AudioCtx(); } catch (e) { actx = null; return; }
+
+  // jalur efek: dorongan frekuensi tengah-atas -> pembatas puncak -> keluar
+  const presence = actx.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = 3000;
+  presence.Q.value = 0.8;
+  presence.gain.value = SFX_PRESENCE_DB;
+
+  const limiter = actx.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 3;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.12;
+
+  sfxBus = actx.createGain();
+  sfxBus.gain.value = SFX_BOOST;
+  sfxBus.connect(presence);
+  presence.connect(limiter);
+  limiter.connect(actx.destination);
+
+  // jalur musik (langsung, tanpa pengolahan)
+  musicBus = actx.createGain();
+  musicBus.gain.value = 1;
+  musicBus.connect(actx.destination);
+
+  connectTrack(menuTrack);
+  connectTrack(gameTrack);
+  Object.entries(SFX_FILES).forEach(([n, b]) => loadSfx(n, b));
+}
+
+// browser baru mengizinkan suara setelah pemain menyentuh/menekan sesuatu
+function ensureAudio() {
+  if (!actx) initAudio();
+  if (actx && actx.state === "suspended") actx.resume().catch(() => {});
+}
+
+initAudio();
+
 function driveTrack(t, target, dt) {
   if (t.broken) return;
   if (t.el.paused) t.vol = 0; // mulai dari senyap, lalu naik pelan
   t.vol += (target - t.vol) * Math.min(1, 0.08 * dt);
-  t.el.volume = clamp01(t.vol);
+
+  const out = t.vol * duckLevel;
+  if (t.gain) t.gain.gain.value = out;
+  else t.el.volume = clamp01(out);
 
   if (target > 0) {
     if (t.el.paused) {
@@ -724,7 +817,11 @@ function driveTrack(t, target, dt) {
 }
 
 function updateMusic(dt) {
-  const base = musicOn ? userVol : 0;
+  // ducking: turun cepat, naik pelan (tidak aktif kalau SFX_DUCK kosong)
+  const wantDuck = performance.now() < duckUntil ? duckDepth : 1;
+  duckLevel += (wantDuck - duckLevel) * Math.min(1, (wantDuck < duckLevel ? 0.4 : 0.06) * dt);
+
+  const base = musicOn ? userVol * MUSIC_GAIN : 0;
   let menuT = 0;
   let gameT = 0;
   if (state === "ready") {
@@ -916,7 +1013,7 @@ sfxVolEl.addEventListener("input", () => {
   sfxVol = Number(sfxVolEl.value) / 100;
   savePrefs();
 });
-sfxVolEl.addEventListener("change", () => playSfx("jump")); // contoh suara saat geseran dilepas
+sfxVolEl.addEventListener("change", () => playSfx("click")); // contoh suara saat geseran dilepas
 
 document.addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.repeat) {
@@ -930,6 +1027,7 @@ document.addEventListener("keydown", (e) => {
 let resetArmed = false;
 let resetTimer = null;
 resetHiBtn.addEventListener("click", () => {
+  ensureAudio();
   playSfx("click");
   clearTimeout(resetTimer);
   if (!resetArmed) {
