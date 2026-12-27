@@ -39,7 +39,6 @@ canvas {
   touch-action: manipulation;
 }
 
-#duckBtn,
 #fsBtn {
   margin-top: 10px;
   padding: 12px 28px;
@@ -51,7 +50,6 @@ canvas {
   -webkit-user-select: none;
   touch-action: manipulation;
 }
-#duckBtn:active,
 #fsBtn:active {
   background: #ddd;
 }
@@ -99,6 +97,69 @@ canvas {
 }
 #gearBtn.has-img img { display: block; }
 #gearBtn.has-img .glyph { display: none; }
+/* sembunyikan saat dialog keluar terbuka */
+#stage[data-exit="1"] #gearBtn { visibility: hidden; }
+
+/* ---------- TOMBOL SENTUH ▲ ▼ (pojok kanan bawah) ---------- */
+.touch-controls {
+  position: absolute;
+  right: 2.5cqw;
+  bottom: 3cqw;
+  z-index: 4;
+  display: none;            /* tersembunyi di laptop */
+  flex-direction: column;
+  gap: 2cqw;
+}
+/* tampil di layar sentuh (HP/tablet) ... */
+@media (pointer: coarse) {
+  .touch-controls { display: flex; }
+}
+/* ... atau begitu layar disentuh sekali (cadangan untuk perangkat hibrida) */
+body.is-touch .touch-controls { display: flex; }
+/* ... tapi tidak di layar menu */
+#stage[data-state="ready"] .touch-controls { display: none; }
+
+.tbtn {
+  width: clamp(52px, 11cqw, 96px);
+  height: clamp(52px, 11cqw, 96px);
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #e0b04c;
+  background: linear-gradient(#5fc16f, #2e7d32);
+  color: #fff8e1;
+  font-size: clamp(22px, 5cqw, 44px);
+  line-height: 1;
+  opacity: 0.85;
+  box-shadow: 0 0.5cqw 1cqw rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tbtn:active {
+  transform: scale(0.92);
+  opacity: 1;
+}
+.tbtn img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+/* kalau gambar panah berhasil dimuat, pakai gambar itu */
+.tbtn.has-img {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  opacity: 0.92;
+}
+.tbtn.has-img img { display: block; }
+.tbtn.has-img .glyph { display: none; }
 
 /* ---------- LAPISAN MENU & PENGATURAN ---------- */
 .overlay {
@@ -171,6 +232,15 @@ canvas {
 }
 /* kalau logo berhasil dimuat, judul teks tidak perlu */
 #menuLogo[src] + .title { display: none; }
+
+/* tempat desain PNG buatanmu, di bawah tombol START */
+#menuInfo {
+  display: none;
+  max-width: 34cqw;
+  max-height: 15cqw;
+  object-fit: contain;
+  filter: drop-shadow(0 0.3cqw 0.8cqw rgba(0, 0, 0, 0.4));
+}
 
 .hint {
   margin: 0;
@@ -255,7 +325,7 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: 2cqw;
-  margin: 1cqw 0;
+  margin: 0.8cqw 0;
 }
 .row.buttons {
   justify-content: flex-end;
@@ -281,10 +351,108 @@ canvas {
   accent-color: #f0c14b;
 }
 
+/* ---------- DIALOG KELUAR ---------- */
+#exitDlg {
+  display: none;
+  z-index: 7;
+}
+.dlg-card {
+  position: relative;
+  width: min(52cqw, 100%);
+  aspect-ratio: 1376 / 1085; /* rasio gambar dialog_exit.png */
+  max-height: 100%;
+}
+.dlg-card > img {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 1cqw 2cqw rgba(0, 0, 0, 0.5));
+}
+.dlg-card.has-img > img { display: block; }
+
+/* tampilan cadangan kalau gambar dialog belum ada */
+.dlg-card:not(.has-img) {
+  background: linear-gradient(#fff3d6, #f6dfae);
+  border: 0.6cqw solid #c8963e;
+  border-radius: 2cqw;
+  box-shadow: 0 1cqw 3cqw rgba(0, 0, 0, 0.5);
+}
+.dlg-text {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 12%;
+  margin: 0;
+  color: #6b3a0e;
+  font-weight: bold;
+  font-size: clamp(14px, 3.4cqw, 34px);
+}
+.dlg-card.has-img .dlg-text { display: none; } /* tulisannya sudah ada di gambar */
+
+/* posisi tombol YES / NO di ruang kosong bagian bawah kotak */
+.dlg-btns {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 56%;
+  display: flex;
+  justify-content: center;
+  gap: 3cqw;
+}
+.dbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.dbtn:active { transform: scale(0.94); }
+.dbtn img {
+  display: none;
+  width: 17cqw;
+  height: auto;
+  filter: drop-shadow(0 0.4cqw 0.8cqw rgba(0, 0, 0, 0.4));
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.dbtn.has-img img { display: block; }
+.dbtn.has-img .glyph { display: none; }
+.dbtn .glyph {
+  display: inline-block;
+  font-size: clamp(13px, 2.4cqw, 24px);
+  font-weight: bold;
+  padding: 0.6em 1.6em;
+  border-radius: 0.6em;
+  border: 2px solid #8a5a1d;
+  color: #fff8e1;
+}
+.dbtn.yes .glyph { background: linear-gradient(#5fc16f, #2e7d32); }
+.dbtn.no .glyph { background: linear-gradient(#ef5350, #b71c1c); }
+
+/* pesan singkat di bagian bawah layar game */
+#toast {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 4cqw;
+  transform: translateX(-50%);
+  z-index: 12;
+  max-width: 80cqw;
+  padding: 0.6em 1.2em;
+  border-radius: 2em;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: clamp(12px, 2.2cqw, 20px);
+  pointer-events: none;
+}
+
 /* layar game kecil (HP portrait) */
 @container (max-width: 520px) {
   .menu-col { width: 48cqw; }
-  #menu .hint:not(#menuHi),
   .panel .hint { display: none; }
 }
 
@@ -303,20 +471,4 @@ canvas {
 }
 #wrap:fullscreen canvas {
   border: none;
-}
-/* tombol guling disembunyikan saat fullscreen di laptop... */
-#wrap:fullscreen #duckBtn {
-  display: none;
-}
-/* ...tapi tetap muncul melayang di layar sentuh */
-@media (pointer: coarse) {
-  #wrap:fullscreen #duckBtn {
-    display: block;
-    position: absolute;
-    right: 3vw;
-    bottom: 5vh;
-    margin: 0;
-    opacity: 0.65;
-    z-index: 10;
-  }
 }
