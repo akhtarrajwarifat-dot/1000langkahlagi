@@ -63,7 +63,7 @@ const MILESTONE_STEP = 1000;
 // MUSIK: 1 = volume asli lagu (tidak dikecilkan). Atur lewat slider di Pengaturan.
 const MUSIC_GAIN = 1;
 // EFEK SUARA: pengali volume SEMUA efek (makin besar, efek makin keras)
-const SFX_BOOST = 2;
+const SFX_BOOST = 3;
 // dorongan frekuensi tengah-atas (sekitar 3 kHz) dalam dB supaya efek "menembus" musik
 // di speaker HP/laptop. 0 = mati, makin besar makin tajam (batas yang enak: sekitar 9)
 const SFX_PRESENCE_DB = 6;
@@ -75,7 +75,7 @@ const SFX_FILES = {
   seribu: "voice_1000", lagi: "voice_more",
 };
 // volume dasar tiap efek: naikkan kalau satu efek masih kurang terdengar
-const SFX_BASE_VOL = { jump: 1.2, roll: 1.2, step: 0.7, hit: 1.5, click: 2.2, seribu: 1.6, lagi: 1.6 };
+const SFX_BASE_VOL = { jump: 1.2, roll: 1.2, step: 0.7, hit: 1.5, click: 2.2, seribu: 2.2, lagi: 2.2 };
 // DUCKING (musik mengecil sebentar saat efek berbunyi): sekarang DIMATIKAN supaya musik tidak dikecilkan.
 // Kalau suatu saat ingin menyalakannya untuk satu efek, isi seperti contoh ini:
 //   const SFX_DUCK = { hit: [0.5, 0.6] };  // [musik jadi 50%, selama 0,6 detik]
