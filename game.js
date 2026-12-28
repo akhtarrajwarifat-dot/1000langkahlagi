@@ -63,7 +63,7 @@ const MILESTONE_STEP = 1000;
 // MUSIK: 1 = volume asli lagu (tidak dikecilkan). Atur lewat slider di Pengaturan.
 const MUSIC_GAIN = 1;
 // EFEK SUARA: pengali volume SEMUA efek (makin besar, efek makin keras)
-const SFX_BOOST = 3;
+const SFX_BOOST = 2;
 // dorongan frekuensi tengah-atas (sekitar 3 kHz) dalam dB supaya efek "menembus" musik
 // di speaker HP/laptop. 0 = mati, makin besar makin tajam (batas yang enak: sekitar 9)
 const SFX_PRESENCE_DB = 6;
@@ -75,11 +75,15 @@ const SFX_FILES = {
   seribu: "voice_1000", lagi: "voice_more",
 };
 // volume dasar tiap efek: naikkan kalau satu efek masih kurang terdengar
-const SFX_BASE_VOL = { jump: 1.2, roll: 2, step: 0.7, hit: 1.5, click: 3, seribu: 3, lagi: 3 };
+const SFX_BASE_VOL = { jump: 1.2, roll: 1.2, step: 0.7, hit: 1.5, click: 2.2, seribu: 1.6, lagi: 1.6 };
 // DUCKING (musik mengecil sebentar saat efek berbunyi): sekarang DIMATIKAN supaya musik tidak dikecilkan.
 // Kalau suatu saat ingin menyalakannya untuk satu efek, isi seperti contoh ini:
 //   const SFX_DUCK = { hit: [0.5, 0.6] };  // [musik jadi 50%, selama 0,6 detik]
 const SFX_DUCK = {};
+// KURVA SLIDER VOLUME: 1 = linear (terasa tidak rata), 2 = kuadrat (lebih halus di telinga),
+// 3 = lebih halus lagi di volume kecil. Kalau diubah, pengaturan tersimpan otomatis disesuaikan.
+const VOL_CURVE = 2;
+const volGain = (v) => Math.pow(v, VOL_CURVE);
 
 // Background & gedung
 const BG_SPEED = 0.1;       // kecepatan background
@@ -640,17 +644,24 @@ function pollGamepad() {
 }
 
 // ---------- PREFERENSI AUDIO ----------
+// Posisi slider disimpan sebagai angka 0..1, volume sebenarnya = volGain(posisi).
+// Nilai awal disetel setara volume lama (musik 50%, efek 80%) supaya terdengar sama.
 let musicOn = true;
-let userVol = 0.5;
+let userVol = Math.pow(0.5, 1 / VOL_CURVE);
 let sfxOn = true;
-let sfxVol = 0.8;
+let sfxVol = Math.pow(0.8, 1 / VOL_CURVE);
 try {
   musicOn = localStorage.getItem("dinoMusic") !== "0";
   sfxOn = localStorage.getItem("dinoSfx") !== "0";
+
+  // simpanan lama memakai skala linear (kurva 1): ubah ke kurva baru supaya volumenya terdengar sama
+  const savedCurve = Number(localStorage.getItem("dinoVolCurve")) || 1;
+  const ratio = savedCurve / VOL_CURVE;
+
   const mv = localStorage.getItem("dinoVol");
-  if (mv !== null && !isNaN(Number(mv))) userVol = clamp01(Number(mv));
+  if (mv !== null && !isNaN(Number(mv))) userVol = clamp01(Math.pow(clamp01(Number(mv)), ratio));
   const sv = localStorage.getItem("dinoSfxVol");
-  if (sv !== null && !isNaN(Number(sv))) sfxVol = clamp01(Number(sv));
+  if (sv !== null && !isNaN(Number(sv))) sfxVol = clamp01(Math.pow(clamp01(Number(sv)), ratio));
 } catch (e) {}
 
 function savePrefs() {
@@ -659,8 +670,10 @@ function savePrefs() {
     localStorage.setItem("dinoSfx", sfxOn ? "1" : "0");
     localStorage.setItem("dinoVol", String(userVol));
     localStorage.setItem("dinoSfxVol", String(sfxVol));
+    localStorage.setItem("dinoVolCurve", String(VOL_CURVE));
   } catch (e) {}
 }
+savePrefs(); // simpan hasil konversi
 
 // ---------- MIXER & EFEK SUARA (Web Audio API) ----------
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -708,7 +721,7 @@ function playSfx(name, vol = 1, rate = 1) {
   src.buffer = SFX[name];
   src.playbackRate.value = rate;
   const g = actx.createGain();
-  g.gain.value = (SFX_BASE_VOL[name] || 1) * sfxVol * vol;
+  g.gain.value = (SFX_BASE_VOL[name] || 1) * volGain(sfxVol) * vol;
   src.connect(g);
   g.connect(sfxBus);
   src.start();
@@ -821,7 +834,7 @@ function updateMusic(dt) {
   const wantDuck = performance.now() < duckUntil ? duckDepth : 1;
   duckLevel += (wantDuck - duckLevel) * Math.min(1, (wantDuck < duckLevel ? 0.4 : 0.06) * dt);
 
-  const base = musicOn ? userVol * MUSIC_GAIN : 0;
+  const base = musicOn ? volGain(userVol) * MUSIC_GAIN : 0;
   let menuT = 0;
   let gameT = 0;
   if (state === "ready") {
@@ -990,6 +1003,10 @@ window.addEventListener(
 );
 
 // pengaturan musik & efek suara
+// langkah slider 1% (bukan 5%) supaya geserannya mulus; harus diatur SEBELUM nilainya diisi
+musicVolEl.step = "1";
+sfxVolEl.step = "1";
+
 musicToggle.checked = musicOn;
 musicVolEl.value = String(Math.round(userVol * 100));
 sfxToggle.checked = sfxOn;
