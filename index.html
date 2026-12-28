@@ -2,9 +2,19 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Game lari dan lompat kampanye 1000 Langkah Lagi. Bisa dimainkan tanpa internet." />
+  <meta name="theme-color" content="#2e7d32" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="1000 Langkah" />
   <title>1000 Langkah Lagi</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="app.css" />
 </head>
 <body>
   <h1>Lari & Lompat</h1>
@@ -113,5 +123,14 @@
   <p>Tekan <b>Spasi</b> / <b>↑</b> untuk lompat, tekan <b>↓</b> untuk berguling</p>
 
   <script src="game.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' })
+          .then(() => console.log('SW terdaftar, siap offline!'))
+          .catch((err) => console.error('SW gagal daftar:', err));
+      });
+    }
+  </script>
 </body>
 </html>
